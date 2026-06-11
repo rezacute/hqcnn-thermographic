@@ -22,7 +22,7 @@ class ThermalClassifier:
         domain: 'medical' or 'industrial'
         model_type: 'hq-cnn' or 'classical'
         use_quantum: Whether to use quantum enhancement
-        device: 'cuda' or 'cpu'
+        device: 'cuda', 'mps', or 'cpu'
         checkpoint: Optional path to model checkpoint
     """
     
@@ -41,7 +41,7 @@ class ThermalClassifier:
     ):
         self.domain = domain
         self.model_type = model_type
-        self.device = device or ('cuda' if torch.cuda.is_available() else 'cpu')
+        self.device = device or ('cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'))
         
         # Get number of classes for domain
         num_classes = len(self.DOMAIN_CLASSES[domain])

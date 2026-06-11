@@ -56,7 +56,7 @@ api:
 
 ## Quantum Configuration
 quantum:
-  backend: "cuda-quantum"
+  backend: "pennylane"  # Options: pennylane, cuda-quantum
   simulator: "statevector"
   n_shots: 1000
   optimization_level: 1

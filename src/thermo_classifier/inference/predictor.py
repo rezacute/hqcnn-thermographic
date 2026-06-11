@@ -21,7 +21,7 @@ class Predictor:
         self,
         model_path: Union[str, Path],
         domain: str = 'medical',
-        device: str = 'cuda' if torch.cuda.is_available() else 'cpu'
+        device: str = 'cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu')
     ):
         self.domain = domain
         self.device = device

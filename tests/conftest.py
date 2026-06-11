@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 @pytest.fixture
 def device():
     """Get compute device"""
-    return 'cuda' if torch.cuda.is_available() else 'cpu'
+    return 'cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu')
 
 
 @pytest.fixture

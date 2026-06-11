@@ -298,7 +298,7 @@ def main():
     args = parser.parse_args()
     
     # Setup
-    device = torch.device(f'cuda:{args.gpu}' if torch.cuda.is_available() else 'cpu')
+    device = torch.device(f'cuda:{args.gpu}' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'))
     print(f"Using device: {device}")
     
     # Create output directory

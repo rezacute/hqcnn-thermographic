@@ -25,7 +25,7 @@ def commands():
 @click.option('--quantum/--classical', default=True, help='Use quantum-enhanced model')
 @click.option('--qubits', default=8, help='Number of qubits for quantum layer')
 @click.option('--output', default='outputs/model.pt', help='Output model path')
-@click.option('--device', default='cuda' if torch.cuda.is_available() else 'cpu', help='Device to use')
+@click.option('--device', default='cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'), help='Device to use')
 def train(domain, data, model, epochs, batch_size, lr, quantum, qubits, output, device):
     """Train a thermal image classifier"""
     console.print(f"[bold green]Training {model} for {domain} domain[/bold green]")
@@ -64,7 +64,7 @@ def train(domain, data, model, epochs, batch_size, lr, quantum, qubits, output, 
 @click.option('--domain', type=click.Choice(['medical', 'industrial']), required=True, help='Classification domain')
 @click.option('--image', type=click.Path(exists=True), required=True, help='Path to thermal image')
 @click.option('--model', type=click.Path(exists=True), required=True, help='Path to trained model')
-@click.option('--device', default='cuda' if torch.cuda.is_available() else 'cpu', help='Device to use')
+@click.option('--device', default='cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'), help='Device to use')
 @click.option('--output', help='Output JSON path for results')
 def predict(domain, image, model, device, output):
     """Predict on a thermal image"""
@@ -114,7 +114,7 @@ def serve(host, port, model, domain):
 @click.option('--domain', type=click.Choice(['medical', 'industrial']), required=True, help='Classification domain')
 @click.option('--model', type=click.Path(exists=True), required=True, help='Path to trained model')
 @click.option('--data', type=click.Path(exists=True), required=True, help='Path to test data')
-@click.option('--device', default='cuda' if torch.cuda.is_available() else 'cpu', help='Device to use')
+@click.option('--device', default='cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'), help='Device to use')
 def evaluate(domain, model, data, device):
     """Evaluate model on test data"""
     console.print(f"[bold yellow]Evaluating {model} on {data}[/bold yellow]")

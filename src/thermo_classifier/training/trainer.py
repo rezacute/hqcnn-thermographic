@@ -29,7 +29,7 @@ class Trainer:
         domain: str = 'medical',
         quantum: bool = True,
         qubits: int = 8,
-        device: str = 'cuda',
+        device: str = 'cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'),
         lr: float = 1e-4,
         batch_size: int = 32,
         weight_decay: float = 1e-5,

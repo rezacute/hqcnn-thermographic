@@ -343,7 +343,7 @@ def main():
                        help='Model architecture (default: resnet50)')
     parser.add_argument('--output', type=str, default='outputs/baseline_resnet', help='Output directory')
     parser.add_argument('--gpu', type=int, default=0, help='GPU device ID (default: 0)')
-    parser.add_argument('--device', type=str, default='cuda', help='Device (cuda/cpu)')
+    parser.add_argument('--device', type=str, default='cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'), help='Device (cuda/mps/cpu)')
     parser.add_argument('--pretrained', action='store_true', default=True, help='Use pretrained weights')
     parser.add_argument('--freeze-backbone', action='store_true', help='Freeze backbone layers')
     
@@ -367,6 +367,9 @@ def main():
         device = torch.device(f'cuda:{args.gpu}')
         print(f"Using device: {device}")
         print(f"GPU: {torch.cuda.get_device_name(args.gpu)}")
+    elif args.device == 'mps' and hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+        device = torch.device('mps')
+        print(f"Using device: MPS (Apple Silicon GPU)")
     else:
         device = torch.device('cpu')
         print(f"Using device: CPU")

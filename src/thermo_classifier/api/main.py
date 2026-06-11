@@ -52,7 +52,7 @@ async def startup_event():
                 domain=app.state.domain,
                 model_type='hq-cnn',
                 use_quantum=True,
-                device='cuda' if torch.cuda.is_available() else 'cpu',
+                device='cuda' if torch.cuda.is_available() else ('mps' if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available() else 'cpu'),
                 checkpoint=app.state.model_path
             )
             app.state.transform = ThermalTransforms.get_inference_transforms()

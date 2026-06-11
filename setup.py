@@ -54,10 +54,11 @@ setup(
     ],
     extras_require={
         "quantum": [
+            "pennylane>=0.34.0",
+            "pennylane-lightning>=0.34.0",
             "cuda-quantum",
             "qiskit>=0.45.0",
             "qiskit-machine-learning>=0.7.0",
-            "pennylane>=0.34.0",
         ],
         "dev": [
             "pytest>=7.4.0",

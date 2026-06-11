@@ -68,6 +68,9 @@ Projects 512-dim features to 8 simulated qubits via tanh, applies **4-head self-
 ### CUDA Quantum PQC
 Encodes features as **π/4 · tanh(Wh + b)** rotation angles on 8 qubits, applies **2 variational layers** (RY-RZ single-qubit rotations + CNOT entangling ladder with ring closure), measures **15 observables** (8 Pauli-Z + 7 ZZ correlations), and projects through Linear(15→32) + BatchNorm.
 
+### PennyLane PQC
+Encodes features via `AngleEmbedding` on 8 qubits, applies **`StronglyEntanglingLayers`** (2 variational layers with full 3-parameter rotations and CNOT entanglement), measures **8 Pauli-Z** expectation values, and projects through Linear(8→32). Uses PennyLane's native backpropagation for efficient gradient computation. Runs on CPU, CUDA, or Apple Silicon (MPS).
+
 ## Critical PQC Training Fixes
 
 The initial CUDA Quantum PQC achieved only **35.93%** test accuracy. Three fixes were essential:
@@ -149,7 +152,7 @@ print(result['predicted_class'], result['confidence'])
 | Max epochs | 30 |
 | Loss | Cross-entropy + label smoothing (0.1) |
 | Weight decay | 8×10⁻⁴ |
-| GPU | Tesla T4 (16 GB) |
+| GPU | Tesla T4 (16 GB) / Apple Silicon (MPS) |
 
 ## Project Structure
 
@@ -169,6 +172,8 @@ hqcnn-thermographic/
 ├── configs/                # YAML configuration files
 ├── tests/                  # Unit tests
 ├── train_hq_cnn.py         # Standalone HQ-CNN training script
+├── train_pennylane_quantum.py  # PennyLane PQC training (MPS/CPU/CUDA)
+├── train_cuda_quantum.py   # CUDA Quantum PQC training (NVIDIA GPU)
 ├── train_baseline.py       # Classical ResNet18 baseline
 └── hqcnn-6pages.pdf        # Research paper
 ```
@@ -176,9 +181,10 @@ hqcnn-thermographic/
 ## Requirements
 
 - Python 3.9+
-- PyTorch with CUDA support
-- CUDA-capable GPU (Tesla T4 or equivalent)
-- NVIDIA CUDA Quantum (for real PQC variant; optional — quantum-inspired layer works without it)
+- PyTorch 2.0+ (with CUDA or MPS support)
+- GPU: NVIDIA CUDA GPU **or** Apple Silicon (MPS)
+- PennyLane ≥ 0.34.0 (for PQC quantum layer; cross-platform)
+- NVIDIA CUDA Quantum (optional — for `train_cuda_quantum.py` on NVIDIA GPUs)
 
 ## Citation
 
