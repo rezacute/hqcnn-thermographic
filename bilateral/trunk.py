@@ -1,0 +1,84 @@
+"""Frozen ResNet-18 trunk giving side-pure features on a 14x7 grid per half."""
+from __future__ import annotations
+
+import os
+from typing import List, NamedTuple, Optional, Tuple
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import torchvision
+
+MID = 112
+BATCH = 32
+_MEAN = (0.485, 0.456, 0.406)
+_STD = (0.229, 0.224, 0.225)
+
+
+class CellFeatures(NamedTuple):
+    fL: torch.Tensor  # [T,14,7,256]
+    fR: torch.Tensor  # [T,14,7,256], right half mirrored so columns align with fL
+    valid: torch.Tensor  # [T,14,7] bool
+
+
+def split_halves(x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    return x[..., :MID], x[..., MID:].flip(-1)
+
+
+def to_trunk_input(z: torch.Tensor) -> torch.Tensor:
+    u = ((z + 2.5) / 5.0).clamp(0.0, 1.0).repeat(1, 3, 1, 1)
+    mean = torch.tensor(_MEAN, dtype=u.dtype, device=u.device).view(1, 3, 1, 1)
+    std = torch.tensor(_STD, dtype=u.dtype, device=u.device).view(1, 3, 1, 1)
+    return (u - mean) / std
+
+
+def build_trunk(pretrained: bool = True) -> nn.Module:
+    weights = torchvision.models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
+    r = torchvision.models.resnet18(weights=weights)
+    trunk = nn.Sequential(r.conv1, r.bn1, r.relu, r.maxpool, r.layer1, r.layer2, r.layer3)
+    trunk.eval()
+    for p in trunk.parameters():
+        p.requires_grad_(False)
+    return trunk
+
+
+def _half_features(half: torch.Tensor, trunk: nn.Module) -> torch.Tensor:
+    f = trunk(to_trunk_input(half))
+    f = F.avg_pool2d(f, kernel_size=3, stride=1, padding=1, count_include_pad=False)
+    return f.permute(0, 2, 3, 1).contiguous()
+
+
+@torch.no_grad()
+def cell_features(frames: torch.Tensor, masks: torch.Tensor, trunk: nn.Module,
+                  device: str = 'cpu') -> CellFeatures:
+    trunk = trunk.to(device).eval()
+    frames = frames.to(device)
+    masks = masks.to(device)
+    left, right = split_halves(frames)
+    mleft, mright = split_halves(masks.float())
+    fL = _half_features(left, trunk)
+    fR = _half_features(right, trunk)
+    vL = F.avg_pool2d(mleft, 16) >= 0.5
+    vR = F.avg_pool2d(mright, 16) >= 0.5
+    valid = (vL & vR).squeeze(1)
+    return CellFeatures(fL.cpu(), fR.cpu(), valid.cpu())
+
+
+def extract_all(exams, out_path: Optional[str], pretrained: bool = True,
+                mask_only: bool = False) -> List[CellFeatures]:
+    if out_path is not None and os.path.exists(out_path):
+        saved = torch.load(out_path)
+        return [CellFeatures(*t) for t in saved]
+    trunk = build_trunk(pretrained)
+    out: List[CellFeatures] = []
+    for e in exams:
+        src = e.masks.float() if mask_only else e.frames
+        parts = [cell_features(src[i:i + BATCH], e.masks[i:i + BATCH], trunk)
+                 for i in range(0, src.shape[0], BATCH)]
+        out.append(CellFeatures(*(torch.cat(p, 0) for p in zip(*parts))))
+    if out_path is not None:
+        parent = os.path.dirname(out_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        torch.save([tuple(cf) for cf in out], out_path)
+    return out
