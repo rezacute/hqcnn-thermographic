@@ -14,7 +14,8 @@ _EPS = 1e-12
 def _standardise_stats(X):
     mean = X.mean(axis=0)
     scale = X.std(axis=0)
-    scale = np.where(scale > 0, scale, 1.0)
+    constant = scale <= 1e-12 * np.maximum(1.0, np.abs(mean))
+    scale = np.where(constant, 1.0, scale)
     return mean, scale
 
 

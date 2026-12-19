@@ -27,3 +27,13 @@ def test_constant_column_gives_finite_output():
 def test_more_features_than_patients():
     rng = np.random.default_rng(0); y = np.array([1] * 30 + [0] * 15)
     assert np.isfinite(fit_readout(rng.normal(size=(45, 352)), y).predict(rng.normal(size=(5, 352)))).all()
+
+
+def test_near_constant_column_is_ignored():
+    X, y = _data(); X[:, 2] = 0.1
+    r = fit_readout(X, y)
+    assert r.scale_[2] == 1.0 and r.coef_[2] == pytest.approx(0.0, abs=1e-8)
+    Xt, _ = _data(seed=1); Xt[:, 2] = 0.1 + 1e-3
+    Xb = Xt.copy(); Xb[:, 2] = 0.1
+    p = r.predict(Xt)
+    assert np.isfinite(p).all() and np.allclose(p, r.predict(Xb))
