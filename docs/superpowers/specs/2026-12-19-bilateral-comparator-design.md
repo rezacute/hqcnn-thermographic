@@ -1,6 +1,6 @@
 # Two-stream bilateral comparator model: design
 
-Date: 2026-12-19. Status: awaiting approval. No code has been written.
+Date: 2026-12-19. Status: approved by the owner on 2026-12-19, including the 56-patient cohort. No code has been written.
 
 ## Intent and why
 
