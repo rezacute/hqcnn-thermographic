@@ -55,3 +55,46 @@ def test_extract_all_mask_only_differs():
     a = extract_all(exams, None, pretrained=False)[0]
     b = extract_all(exams, None, pretrained=False, mask_only=True)[0]
     assert not torch.allclose(a.fL, b.fL)
+
+
+def _seeded_extract(*args, **kw):
+    """Untrained trunks are randomly initialised, so seed before each call to compare runs."""
+    torch.manual_seed(0)
+    return extract_all(*args, **kw)
+
+
+def test_extract_all_does_not_reuse_file_for_other_mask_only(tmp_path):
+    path = str(tmp_path / 'f.pt')
+    exams = fake_exams(1, 1, T=2)
+    _seeded_extract(exams, path, pretrained=False)
+    got = _seeded_extract(exams, path, pretrained=False, mask_only=True)
+    fresh = _seeded_extract(exams, None, pretrained=False, mask_only=True)
+    for a, b in zip(got, fresh):
+        assert torch.equal(a.fL, b.fL)
+    # the file was overwritten, so a second mask_only call loads it unchanged
+    again = _seeded_extract(exams, path, pretrained=False, mask_only=True)
+    for a, b in zip(again, fresh):
+        assert torch.equal(a.fL, b.fL)
+    saved = torch.load(path)
+    assert saved['meta']['mask_only'] is True
+
+
+def test_extract_all_does_not_reuse_file_for_other_exams(tmp_path):
+    path = str(tmp_path / 'f.pt')
+    _seeded_extract(fake_exams(2, 2, seed=0), path, pretrained=False)
+    second = fake_exams(2, 2, seed=1)
+    got = _seeded_extract(second, path, pretrained=False)
+    fresh = _seeded_extract(second, None, pretrained=False)
+    for a, b in zip(got, fresh):
+        assert torch.equal(a.fL, b.fL) and torch.equal(a.fR, b.fR)
+
+
+def test_extract_all_loads_when_meta_matches(tmp_path):
+    path = str(tmp_path / 'f.pt')
+    exams = fake_exams(1, 1, T=2)
+    _seeded_extract(exams, path, pretrained=False)
+    saved = torch.load(path)
+    saved['features'] = [(torch.full_like(f[0], 7.0), f[1], f[2]) for f in saved['features']]
+    torch.save(saved, path)
+    got = _seeded_extract(exams, path, pretrained=False)
+    assert all(bool((cf.fL == 7.0).all()) for cf in got)

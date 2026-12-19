@@ -64,11 +64,20 @@ def cell_features(frames: torch.Tensor, masks: torch.Tensor, trunk: nn.Module,
     return CellFeatures(fL.cpu(), fR.cpu(), valid.cpu())
 
 
+def _meta(exams, pretrained: bool, mask_only: bool) -> dict:
+    """Settings and per-exam fingerprint that a saved feature file must match to be reused."""
+    prints = [(e.patient_id, int(e.frames.shape[0]), float(e.frames.double().sum()),
+               int(e.masks.sum())) for e in exams]
+    return {'pretrained': bool(pretrained), 'mask_only': bool(mask_only), 'exams': prints}
+
+
 def extract_all(exams, out_path: Optional[str], pretrained: bool = True,
                 mask_only: bool = False) -> List[CellFeatures]:
+    meta = _meta(exams, pretrained, mask_only)
     if out_path is not None and os.path.exists(out_path):
         saved = torch.load(out_path)
-        return [CellFeatures(*t) for t in saved]
+        if isinstance(saved, dict) and saved.get('meta') == meta and 'features' in saved:
+            return [CellFeatures(*t) for t in saved['features']]
     trunk = build_trunk(pretrained)
     out: List[CellFeatures] = []
     for e in exams:
@@ -80,5 +89,5 @@ def extract_all(exams, out_path: Optional[str], pretrained: bool = True,
         parent = os.path.dirname(out_path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        torch.save([tuple(cf) for cf in out], out_path)
+        torch.save({'meta': meta, 'features': [tuple(cf) for cf in out]}, out_path)
     return out
