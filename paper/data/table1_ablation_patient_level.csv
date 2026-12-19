@@ -1,0 +1,11 @@
+Model_Key,Model_Name,Encoder_Params,Quantum_Params,Readout_Params,Total_Trainable_Params,Unique_Params,NonTrainable_Buffers,Seed_AUC_Mean,Seed_AUC_SD,Seed_Acc_Mean,Seed_Acc_SD,Seed_F1_Mean,Seed_F1_SD,Fold_Acc_SD,OOF_AUC,OOF_Acc,OOF_F1,OOF_Sens,OOF_Spec
+classical_512_linear,"Unconstrained 512-Dim Linear Reference",0,0,4098,4098,4098,2049,96.39,1.22,89.70,2.78,89.07,2.81,9.01,97.22,90.91,90.28,88.89,94.74
+classical_1d,"Classical Standard 1D MLP",4104,0,262,4366,4366,41,96.05,0.64,88.48,1.05,86.96,1.42,13.36,96.35,90.91,89.82,94.44,84.21
+classical_bilateral,"Classical Bilateral MLP",4104,0,502,4606,4606,41,95.32,1.46,87.88,2.10,86.45,2.57,12.21,96.05,89.09,87.94,91.67,84.21
+classical_rff_joint,"Joint-Spectrum Random Fourier Surrogate (RFF)",4104,0,146,4250,4250,73,94.98,0.51,89.70,1.05,88.61,1.45,11.84,96.05,90.91,90.07,91.67,89.47
+classical_fourier,"Additive Multi-Harmonic Fourier Baseline",4104,0,146,4250,4250,73,96.49,0.67,90.30,2.10,89.19,2.23,11.57,97.81,92.73,91.96,94.44,89.47
+quantum_1d,"Standard 1D PQC (Unstructured)",4104,48,82,4234,4234,41,96.00,0.66,87.88,3.78,85.98,4.86,14.30,95.91,89.09,87.61,94.44,78.95
+quantum_separable,"Bilateral PQC Separable (U_contra=I)",4104,24,82,4210,4210,41,94.25,1.11,86.67,3.78,85.22,4.35,16.42,95.32,87.27,85.75,91.67,78.95
+quantum_1layer,"Bilateral PQC Single-Upload (L=1)",4104,20,82,4206,4206,41,94.44,1.55,84.24,1.05,82.16,1.93,11.97,95.32,89.09,87.94,91.67,84.21
+quantum_diagonal_retrained,"Bilateral PQC Diagonal-Only (Retrained)",4104,40,82,4226,4226,41,93.52,2.58,86.06,2.10,84.78,1.98,12.34,95.76,87.27,86.10,88.89,84.21
+quantum_equivariant,"Bilateral Equivariant PQC (L=2, Full)",4104,40,82,4226,4226,41,94.64,1.40,86.06,2.10,84.12,3.12,11.63,95.61,87.27,85.75,91.67,78.95

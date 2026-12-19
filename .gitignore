@@ -54,10 +54,14 @@ data/processed/
 dataset/*
 !dataset/.gitkeep
 *.csv
+!paper/data/*.csv
 *.h5
 
-# Outputs
-outputs/
+# Outputs (keep the paper's result JSONs; checkpoints stay ignored)
+outputs/*
+!outputs/path_b_qml/
+outputs/path_b_qml/*
+!outputs/path_b_qml/*.json
 logs/
 wandb/
 

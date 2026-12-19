@@ -1,0 +1,16 @@
+Seed,Quantity,Normal_Mean_N19,Normal_SD_Sample,Malignant_Mean_N36,Malignant_SD_Sample,Welch_t,Welch_p_Uncorrected,Welch_p_Bonferroni,MannWhitney_p_Uncorrected
+42,"Bipartite Entropy S(rho_L) [nats]",0.3858,0.0991,0.3871,0.0988,0.05,0.9633,1.0000,0.8804
+42,"Total Contralateral Parity <Z_i Z_{i+4}>",0.0792,0.0665,0.1187,0.1072,1.68,0.0985,0.4923,0.2463
+42,"Classical Product Term <Z_i><Z_{i+4}>",0.0716,0.0572,0.1032,0.0902,1.58,0.1196,0.5982,0.2686
+42,"Connected Covariance Cov(Z_i, Z_{i+4})",0.0076,0.0111,0.0155,0.0184,2.00,0.0503,0.2517,0.1594
+42,"Off-Diagonal Coherence <X_i X_{i+4}>",0.0561,0.0252,0.0408,0.0334,-1.91,0.0628,0.3141,0.0813
+142,"Bipartite Entropy S(rho_L) [nats]",0.4148,0.1223,0.4165,0.1361,0.05,0.9623,1.0000,0.9084
+142,"Total Contralateral Parity <Z_i Z_{i+4}>",0.0731,0.0576,0.0850,0.0716,0.67,0.5076,1.0000,0.9365
+142,"Classical Product Term <Z_i><Z_{i+4}>",0.0655,0.0507,0.0808,0.0663,0.96,0.3434,1.0000,0.8387
+142,"Connected Covariance Cov(Z_i, Z_{i+4})",0.0076,0.0093,0.0042,0.0088,-1.34,0.1902,0.9508,0.3810
+142,"Off-Diagonal Coherence <X_i X_{i+4}>",0.0648,0.0279,0.0607,0.0424,-0.43,0.6684,1.0000,0.8249
+242,"Bipartite Entropy S(rho_L) [nats]",0.3743,0.1009,0.3884,0.1024,0.49,0.6258,1.0000,0.4206
+242,"Total Contralateral Parity <Z_i Z_{i+4}>",0.1279,0.0916,0.0733,0.0570,-2.37,0.0258,0.1288,0.0123
+242,"Classical Product Term <Z_i><Z_{i+4}>",0.1153,0.0808,0.0690,0.0564,-2.23,0.0344,0.1718,0.0095
+242,"Connected Covariance Cov(Z_i, Z_{i+4})",0.0126,0.0146,0.0043,0.0114,-2.17,0.0384,0.1921,0.1933
+242,"Off-Diagonal Coherence <X_i X_{i+4}>",0.0304,0.0137,0.0420,0.0168,2.77,0.0083,0.0414,0.0344

@@ -1,0 +1,10 @@
+Comparison,Delta_AUC_Pct,Boot_CI95_Low,Boot_CI95_High,Boot_p,DeLong_SE_Pct,DeLong_CI95_Low,DeLong_CI95_High,DeLong_z,DeLong_p,Delta_Acc_Pct,Acc_Boot_CI95_Low,Acc_Boot_CI95_High,McNemar_n10,McNemar_n01,McNemar_Exact_p
+quantum_equivariant_vs_classical_1d,-0.73,-3.57,2.08,0.598,1.28,-3.25,1.79,-0.57,0.569,-3.64,-10.91,3.64,1,3,0.625
+quantum_equivariant_vs_classical_bilateral,-0.44,-4.33,3.30,0.817,1.80,-3.97,3.10,-0.24,0.808,-1.82,-9.09,5.45,2,3,1.000
+quantum_equivariant_vs_classical_fourier,-2.19,-5.57,0.00,0.134,1.39,-4.92,0.54,-1.57,0.116,-5.45,-12.73,0.00,0,3,0.250
+quantum_equivariant_vs_quantum_1d,-0.29,-3.33,2.85,0.849,1.44,-3.12,2.54,-0.20,0.840,-1.82,-9.09,5.45,2,3,1.000
+quantum_equivariant_vs_quantum_separable,0.29,-2.33,3.22,0.829,1.25,-2.15,2.73,0.23,0.814,0.00,-7.27,7.27,2,2,1.000
+quantum_equivariant_vs_quantum_1layer,0.29,-2.45,3.21,0.833,1.29,-2.24,2.83,0.23,0.821,-1.82,-9.09,5.45,2,3,1.000
+quantum_equivariant_vs_quantum_diagonal_retrained,-0.15,-3.81,3.48,0.936,1.74,-3.55,3.26,-0.08,0.933,0.00,-7.27,7.27,2,2,1.000
+quantum_equivariant_vs_classical_rff_joint,-0.44,-3.57,2.40,0.764,1.35,-3.09,2.22,-0.32,0.746,-3.64,-10.91,3.64,1,3,0.625
+quantum_equivariant_vs_classical_512_linear,-1.61,-4.65,0.60,0.236,1.26,-4.09,0.87,-1.27,0.203,-3.64,-10.91,3.64,1,3,0.625

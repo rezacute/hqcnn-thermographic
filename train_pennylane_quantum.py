@@ -33,7 +33,7 @@ except ImportError:
 # =============================================================================
 
 class PennyLaneQuantumLayer(nn.Module):
-    """PyTorch-compatible quantum layer using PennyLane
+    """Standard PyTorch-compatible quantum layer using PennyLane
 
     Uses AngleEmbedding (with pi/4 scaling to prevent rotation saturation)
     and StronglyEntanglingLayers as the variational ansatz, wrapped with
@@ -97,17 +97,128 @@ class PennyLaneQuantumLayer(nn.Module):
         return output
 
 
+class BilateralQuantumLayer(nn.Module):
+    """Bilateral Data-Reuploading PQC for Contralateral Breast Asymmetry.
+
+    Splits the spatial feature map vertically into Left-Hemisphere (encoded onto
+    qubits 0..K-1) and Right-Hemisphere (encoded onto qubits K..2K-1), plus a
+    contralateral difference gate. Applies multi-layer data re-uploading with
+    bipartite CNOT entanglement bridging mirror-symmetric qubits (i <-> i+K)
+    and measures 16 observables:
+      - 8 local Pauli-Z expectations <Z_i>
+      - 4 contralateral two-body parity correlations <Z_i Z_{i+K}>
+      - 4 intra-hemisphere adjacent correlations <Z_i Z_{i+1}>
+    """
+
+    def __init__(self, input_dim=512, n_qubits=8, n_layers=2, output_dim=32):
+        super().__init__()
+        assert n_qubits % 2 == 0, "n_qubits must be even for bilateral hemisphere split"
+        self.input_dim = input_dim
+        self.n_qubits = n_qubits
+        self.half_q = n_qubits // 2
+        self.n_layers = n_layers
+        self.output_dim = output_dim
+        self.n_obs = n_qubits + self.half_q + n_qubits  # 8 Z + 4 contralateral ZZ + 8 intra-hemisphere ring ZZ = 20
+
+        # Separate hemisphere encoders + contralateral asymmetry encoder
+        self.left_encoder = nn.Sequential(
+            nn.LayerNorm(input_dim),
+            nn.Linear(input_dim, self.half_q)
+        )
+        self.right_encoder = nn.Sequential(
+            nn.LayerNorm(input_dim),
+            nn.Linear(input_dim, self.half_q)
+        )
+        self.diff_encoder = nn.Sequential(
+            nn.LayerNorm(input_dim),
+            nn.Linear(input_dim, n_qubits)
+        )
+
+        # Trainable variational weights
+        self.weights = nn.Parameter(torch.randn(n_layers, n_qubits, 3) * 0.1)
+        self.bipartite_weights = nn.Parameter(torch.randn(n_layers, self.half_q, 3) * 0.1)
+
+        dev = qml.device('default.qubit', wires=n_qubits)
+        half_q = self.half_q
+
+        @qml.qnode(dev, interface='torch', diff_method='backprop')
+        def bilateral_circuit(hemi_angles, diff_angles, weights, bipartite_weights):
+            for l in range(n_layers):
+                # 1. Data Re-Uploading: encode left/right hemisphere states (RY) and contralateral asymmetry (RZ)
+                qml.AngleEmbedding(hemi_angles, wires=range(n_qubits), rotation='Y')
+                qml.AngleEmbedding(diff_angles, wires=range(n_qubits), rotation='Z')
+
+                # 2. Variational single-qubit rotations + ring entanglement
+                qml.StronglyEntanglingLayers(weights[l:l+1], wires=range(n_qubits))
+
+                # 3. Bipartite contralateral entanglement bridging Left (i) <-> Right (i + half_q)
+                for i in range(half_q):
+                    qml.CNOT(wires=[i, i + half_q])
+                    qml.Rot(
+                        bipartite_weights[l, i, 0],
+                        bipartite_weights[l, i, 1],
+                        bipartite_weights[l, i, 2],
+                        wires=i + half_q
+                    )
+                    qml.CNOT(wires=[i + half_q, i])
+
+            # Measure:
+            # 1) 8 single-qubit Pauli-Z expectations <Z_i>
+            obs = [qml.expval(qml.PauliZ(i)) for i in range(n_qubits)]
+            # 2) 4 contralateral two-body parity correlations <Z_i Z_{i+half_q}>
+            for i in range(half_q):
+                obs.append(qml.expval(qml.PauliZ(i) @ qml.PauliZ(i + half_q)))
+            # 3) 8 intra-hemisphere ring correlations (4 Left ring + 4 Right ring)
+            for i in range(half_q):
+                obs.append(qml.expval(qml.PauliZ(i) @ qml.PauliZ((i + 1) % half_q)))
+                obs.append(qml.expval(qml.PauliZ(i + half_q) @ qml.PauliZ(((i + 1) % half_q) + half_q)))
+            return obs
+
+        self.circuit = bilateral_circuit
+
+        self.output_proj = nn.Sequential(
+            nn.Linear(self.n_obs, output_dim),
+            nn.BatchNorm1d(output_dim),
+            nn.ReLU()
+        )
+
+    def forward(self, feat_left, feat_right):
+        original_device = feat_left.device
+
+        # Scale angles to [-pi/4, pi/4]
+        theta_L = torch.tanh(self.left_encoder(feat_left)) * (np.pi / 4.0)
+        theta_R = torch.tanh(self.right_encoder(feat_right)) * (np.pi / 4.0)
+        theta_diff = torch.tanh(self.diff_encoder(torch.abs(feat_left - feat_right))) * (np.pi / 4.0)
+
+        hemi_angles = torch.cat([theta_L, theta_R], dim=1)
+
+        if HAS_PENNYLANE:
+            q_out_list = self.circuit(
+                hemi_angles.to('cpu', dtype=torch.float32),
+                theta_diff.to('cpu', dtype=torch.float32),
+                self.weights.to('cpu', dtype=torch.float32),
+                self.bipartite_weights.to('cpu', dtype=torch.float32)
+            )
+            quantum_output = torch.stack(q_out_list, dim=-1).to(dtype=torch.float32).to(original_device)
+        else:
+            batch_size = feat_left.size(0)
+            quantum_output = torch.tanh(torch.randn(batch_size, self.n_obs, device=original_device) * 0.1)
+
+        return self.output_proj(quantum_output)
+
+
 # =============================================================================
 # Hybrid Quantum CNN Model
 # =============================================================================
 
 class HybridQuantumResNet(nn.Module):
-    """ResNet18 + PennyLane Quantum Layer + Classifier"""
+    """ResNet18 + PennyLane Quantum Layer (Standard or Bilateral) + Classifier"""
 
     def __init__(self, num_classes=2, backbone='resnet18', use_quantum=True,
-                 n_qubits=8, dropout=0.6):
+                 quantum_mode='bilateral', n_qubits=8, dropout=0.6):
         super().__init__()
         self.use_quantum = use_quantum
+        self.quantum_mode = quantum_mode
 
         # Classical backbone
         if backbone == 'resnet18':
@@ -125,16 +236,24 @@ class HybridQuantumResNet(nn.Module):
             else:
                 param.requires_grad = False
 
-        # Remove final FC
-        self.backbone = nn.Sequential(*list(resnet.children())[:-1])
+        # Keep spatial conv trunk (up to layer4, outputting B x 512 x 7 x 7) separate from avgpool
+        self.spatial_Trunk = nn.Sequential(*list(resnet.children())[:-2])
+        self.avgpool = nn.AdaptiveAvgPool2d((1, 1))
 
         # Quantum layer
         if use_quantum:
-            self.quantum_layer = PennyLaneQuantumLayer(
-                input_dim=feature_dim,
-                n_qubits=n_qubits,
-                output_dim=32
-            )
+            if quantum_mode == 'bilateral':
+                self.quantum_layer = BilateralQuantumLayer(
+                    input_dim=feature_dim,
+                    n_qubits=n_qubits,
+                    output_dim=32
+                )
+            else:
+                self.quantum_layer = PennyLaneQuantumLayer(
+                    input_dim=feature_dim,
+                    n_qubits=n_qubits,
+                    output_dim=32
+                )
             combined_dim = feature_dim + 32
         else:
             combined_dim = feature_dim
@@ -150,17 +269,23 @@ class HybridQuantumResNet(nn.Module):
         )
 
     def forward(self, x):
-        # Classical features
-        features = self.backbone(x)
-        features = features.view(features.size(0), -1)
+        # Spatial feature map: (B, 512, 7, 7)
+        fmap = self.spatial_Trunk(x)
+        features = self.avgpool(fmap).view(fmap.size(0), -1)
 
         if self.training:
             features = features + torch.randn_like(features) * 0.01
 
         if self.use_quantum:
-            # Quantum features
-            quantum_features = self.quantum_layer(features)
-            # Concatenate
+            if self.quantum_mode == 'bilateral':
+                # Split 7x7 spatial map along width into Left (cols 0..3) and Right (cols 3..7) hemispheres
+                w = fmap.size(3)
+                mid = w // 2
+                feat_left = fmap[:, :, :, :mid + 1].mean(dim=(2, 3))
+                feat_right = fmap[:, :, :, mid:].mean(dim=(2, 3))
+                quantum_features = self.quantum_layer(feat_left, feat_right)
+            else:
+                quantum_features = self.quantum_layer(features)
             combined = torch.cat([features, quantum_features], dim=1)
         else:
             combined = features
@@ -345,6 +470,7 @@ def main():
     parser.add_argument('--n-folds', type=int, default=5)
     parser.add_argument('--patience', type=int, default=10)
     parser.add_argument('--n-qubits', type=int, default=8)
+    parser.add_argument('--quantum-mode', type=str, default='bilateral', choices=['bilateral', 'standard'])
     parser.add_argument('--dropout', type=float, default=0.6)
     parser.add_argument('--no-quantum', action='store_true')
     parser.add_argument('--output', type=str, default='outputs/pennylane_quantum')
@@ -358,7 +484,7 @@ def main():
     else:
         device = torch.device('cpu')
 
-    print(f"Device: {device}, PennyLane: {HAS_PENNYLANE}")
+    print(f"Device: {device}, PennyLane: {HAS_PENNYLANE}, Mode: {'Classical' if args.no_quantum else args.quantum_mode}")
 
     os.makedirs(args.output, exist_ok=True)
 
@@ -401,6 +527,7 @@ def main():
         model = HybridQuantumResNet(
             num_classes=num_classes,
             use_quantum=not args.no_quantum,
+            quantum_mode=args.quantum_mode,
             n_qubits=args.n_qubits,
             dropout=args.dropout
         ).to(device)
@@ -421,7 +548,7 @@ def main():
         for name, param in model.named_parameters():
             if not param.requires_grad:
                 continue
-            if 'backbone' in name:
+            if 'spatial_Trunk' in name or 'backbone' in name:
                 backbone_params.append(param)
             elif 'quantum_layer' in name:
                 quantum_params.append(param)
@@ -496,7 +623,8 @@ def main():
     ens_acc = accuracy_score(test_labels, ens_preds) * 100.0
     ens_f1 = f1_score(test_labels, ens_preds, average='macro') * 100.0
 
-    print(f"Model: {'PennyLane Quantum' if not args.no_quantum else 'Classical ResNet18'}")
+    model_label = f"PennyLane Quantum ({args.quantum_mode})" if not args.no_quantum else "Classical ResNet18"
+    print(f"Model: {model_label}")
     print(f"Mean Val Accuracy:  {np.mean(val_accs):.2f}% ± {np.std(val_accs):.2f}%")
     print(f"Mean Test Accuracy: {np.mean(test_accs):.2f}% ± {np.std(test_accs):.2f}%")
     print(f"Mean Test F1:       {np.mean(test_f1s):.2f}% ± {np.std(test_f1s):.2f}%")
@@ -504,7 +632,7 @@ def main():
 
     # Save results
     results = {
-        'model': 'PennyLane Quantum' if not args.no_quantum else 'Classical',
+        'model': model_label,
         'classes': full_train_dataset.classes,
         'fold_results': fold_results,
         'mean_val_acc': float(np.mean(val_accs)),

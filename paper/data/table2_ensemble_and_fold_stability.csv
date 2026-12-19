@@ -1,0 +1,9 @@
+Regime,Seed_AUC_Mean,Seed_AUC_SD,Seed_Acc_Mean,Seed_Acc_SD,OOF_Or_Rep_AUC,OOF_Or_Rep_Acc,OOF_Or_Rep_F1
+"Full Quantum Equivariant (Analytic, Shots=inf)",94.64,1.40,86.06,2.10,95.61,87.27,85.75
+"Retrained Diagonal-Only PQC (<XX>=0 in Training & Inference)",93.52,2.58,86.06,2.10,95.76,87.27,86.10
+"Post-Training Z-Dephasing on Full PQC (<XX>->0 at Inference)",92.06,1.60,87.27,1.82,95.18,90.91,90.07
+"Post-Training 4-Feature Zeroing on Classical Bilateral MLP",95.47,1.77,88.48,2.78,96.35,90.91,89.82
+"Finite Shots N=64 (20 Monte Carlo Reps Across 3 Seeds)",93.71,1.11,89.00,1.38,93.71,89.00,87.52
+"Finite Shots N=256 (20 Monte Carlo Reps Across 3 Seeds)",95.37,0.50,88.64,1.66,95.37,88.64,87.17
+"Finite Shots N=1024 (20 Monte Carlo Reps Across 3 Seeds)",95.89,0.22,87.27,1.77,95.89,87.27,85.72
+"Finite Shots N=4096 (20 Monte Carlo Reps Across 3 Seeds)",95.79,0.15,87.64,0.75,95.79,87.64,86.18

@@ -1,0 +1,474 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{amsmath,amsfonts,amssymb,amsthm}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{url}
+\usepackage{xcolor}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\ket}[1]{|#1\rangle}
+\newcommand{\bra}[1]{\langle#1|}
+\newcommand{\braket}[2]{\langle#1|#2\rangle}
+\newcommand{\expect}[1]{\langle#1\rangle}
+\newcommand{\tr}{\mathrm{Tr}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\Cov}{\mathrm{Cov}}
+
+\begin{document}
+
+\title{Strict Reflection-Equivariant Bilateral Data-Reuploading Quantum Circuits vs.\ Classical Multi-Harmonic and Random Fourier Surrogates for Radiometric Breast Thermography: A Nested Patient-Level Ablation Study}
+
+\author{Riza~Alaudin~Syah, Haza~Nuzly~Bin~Abdul~Hamed, and~Irwan~A.~Kautsar%
+\thanks{Manuscript received October 2026; revised October 2026.}%
+\thanks{R.~A.~Syah and H.~N.~B.~A.~Hamed are with the Faculty of Computing, Universiti Teknologi Malaysia (UTM), 81310 Johor Bahru, Johor, Malaysia (e-mail: syahriza@graduate.utm.my; haza@utm.my).}%
+\thanks{I.~A.~Kautsar is with the Department of Informatics, Universitas Muhammadiyah Sidoarjo (UMSIDA), 61271 Sidoarjo, East Java, Indonesia (e-mail: irwan@umsida.ac.id).}%
+\thanks{Source code, deterministic seeds, exact nested patient-level split manifests, machine-generated parameter audits, and radiometric preprocessing scripts are publicly available at \url{https://github.com/rezacute/hqcnn-thermographic}.}}
+
+\markboth{IEEE Transactions on Quantum Engineering, Vol.~XX, No.~X, October 2026}%
+{Syah \MakeLowercase{\textit{et al.}}: Equivariant Bilateral Data-Reuploading Quantum Circuits vs.\ Classical Fourier Surrogates}
+
+\maketitle
+
+\begin{abstract}
+Hybrid quantum-classical neural networks (HQCNNs) are frequently claimed to outperform classical deep learning in medical imaging, yet prior breast thermography studies evaluate unstructured single-layer circuits on pseudo-color frames with image-level splits that leak patient identity or conflate classical bypass projections with quantum circuit effects. We present a leakage-free methodological and empirical evaluation of a strictly reflection-equivariant bilateral data-reuploading parameterized quantum circuit (PQC) against parameter-matched classical networks and de-quantized Fourier surrogates on the dynamic-protocol raw radiometric DMR-IR breast thermography archive ($N = 55$ unique patients: $36$ malignant, $19$ normal; $1,107$ IEEE-754 floating-point Celsius matrices). First, we implement automated Otsu torso segmentation, xiphoid fiducial masking, and foreground tissue $z$-score standardization that achieves approximate sternal midline centering within $8.27 \pm 5.70$~px at the patient level ($3.69\% \pm 2.54\%$ of crop width across $46/55$ patients with visible fiducial markers; $7.81 \pm 5.88$~px across $799$ frames), extracting reflection-standardized hemithorax embeddings via horizontal reflection ($\mathcal{R}_x$) without manual region-of-interest cropping. Second, we remove the classical concatenation bypass so classification relies exclusively on a $20$-observable quantum readout, and we prove exact reflection equivariance ($\Pi_{LR}\ket{\psi(\mathcal{R}_x \tilde{T})} = \ket{\psi(\tilde{T})}$) on centered inputs alongside a free-variable truncated trigonometric expansion showing that shared cross-register phase reuploading extends the interaction-angle frequency range to $\{-2L, \dots, 2L\}$. Third, using nested patient-grouped hold-out validation within outer five-fold cross-validation across $3$ random seeds ($15$ outer runs per model) and threshold-free patient-level ROC-AUC as the pre-specified primary endpoint, we benchmark ten architectures, including an additive multi-harmonic Fourier baseline, a joint-spectrum random Fourier feature (RFF) surrogate, a retrained diagonal-only bilateral PQC ($\expect{X_i X_{i+4}} \equiv 0$), and an unconstrained $512$-dimensional linear reference. Across $N = 55$ patients, the classical additive multi-harmonic Fourier baseline achieves the highest out-of-fold (OOF) ensemble ROC-AUC of $97.81\%$ (single-seed mean $\pm$ sample SD: $96.49\% \pm 0.67\%$, $51/55$ patients), followed by the unconstrained $512$-dimensional linear reference ($97.22\%$, $50/55$), classical 1D MLP ($96.35\%$, $50/55$), joint-spectrum RFF surrogate ($96.05\%$, $50/55$), classical bilateral MLP ($96.05\%$, $49/55$), unstructured 1D PQC ($95.91\%$, $49/55$), retrained diagonal-only bilateral PQC ($95.76\%$, $48/55$), proposed $\Pi_{LR}$-equivariant bilateral PQC ($95.61\%$, single-seed: $94.64\% \pm 1.40\%$, $48/55$), single-upload bilateral PQC ($95.32\%$, $49/55$), and separable product-state PQC ($95.32\%$, $48/55$). Analytical DeLong, paired bootstrap, and exact McNemar tests detect no statistically significant quantum advantage over any classical or separable baseline ($|\Delta\text{AUC}| \le 2.19\%$, all $p_{\text{DeLong}} \ge 0.116, p_{\text{boot}} \ge 0.134$; McNemar $p \ge 0.250$). Furthermore, retraining without $\expect{X_i X_{i+4}}$ yields similar observed performance to the full circuit ($\Delta\text{AUC} = -0.15\%$, $p_{\text{DeLong}} = 0.933$), and per-seed observable analyses reveal that cross-register Pauli correlators invert polarity across random seeds while bipartite entropy ($S(\rho_L) \approx 0.39$--$0.42 \ll S_{\text{Page}} = 2.275$~nats) shows no class separation ($p \ge 0.626$).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Quantum machine learning, parameterized quantum circuits, data reuploading, reflection equivariance, random Fourier features, classical surrogates, breast thermography, nested patient-level validation, negative benchmark.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{D}{ynamic} infrared breast thermography measures skin-surface heat emission profiles governed by local vascular perfusion and metabolic heat generation~\cite{silva2014dmrir,borchartt2013breast,lozano2020thermal}. Because asymmetric angiogenesis and nitric-oxide-mediated vasodilation associated with malignant breast lesions can induce unilateral thermal elevations relative to the contralateral hemithorax, automated analysis of infrared thermograms has been investigated as a radiation-free adjunct imaging modality~\cite{gonzalez2021thermography,ekici2020breast,yadav2026enhancing}. Concurrently, hybrid quantum-classical neural networks (HQCNNs) employing parameterized quantum circuits (PQCs) as trainable Hilbert-space feature maps have been widely explored in medical image classification~\cite{cong2019quantum,schuld2021effect,perezsalinas2020data,abbas2021power,cerezo2021variational}. However, a critical examination of both the breast thermography literature and recent medical quantum machine learning (QML) studies exposes five recurring methodological flaws that confound reported claims of quantum utility:
+
+\begin{enumerate}
+    \item \emph{Image-Level Data Splitting and Pseudoreplication:} The public DMR-IR database~\cite{silva2014dmrir} records sequential dynamic cold-stress thermograms ($20$ frames per patient over $5$~minutes). Most deep learning studies partition DMR-IR randomly at the \emph{frame} level rather than by unique patient identifier~\cite{chatterjee2022dragonfly,pramanik2023breast}. Because sequential frames from the same patient share nearly identical vascular anatomy and thermal background, frame-level splitting leaks patient identity between training and test sets, inflating accuracy above $98\%$ while treating correlated frames from a small number of individuals as independent clinical subjects.
+    \item \emph{Outer-Fold Checkpoint Peeking:} Even when patient-grouped cross-validation is used, selecting early-stopping checkpoints by minimizing validation loss directly on the held-out outer test fold introduces model-selection optimism~\cite{varma2006bias,cawley2010over}. Unbiased evaluation requires nested validation in which inner patient splits govern both backbone adaptation and early stopping while outer test patients are evaluated strictly once.
+    \item \emph{Pseudo-Color Renders vs.\ Calibrated Radiometric Matrices:} Many automated pipelines operate on 8-bit pseudo-color or grayscale bitmap renders (`BMP`/`PNG`) distorted by arbitrary display colormaps, or depend on manual clinician-cropped regions of interest (ROIs), rather than ingesting full-frame calibrated IEEE-754 floating-point Celsius temperature matrices (`TXT`)~\cite{silva2014dmrir,gonzalez2021thermography}.
+    \item \emph{Unstructured 1D Encoding and Classical Bypass Confounding:} Typical HQCNNs flatten spatial feature maps into an unstructured 1D vector and concatenate the classical latent vector directly alongside quantum expectation values in the final classifier head~\cite{houssein2022hybrid,azevedo2022quantum}, making it impossible to separate the contribution of the quantum circuit from the classical bypass projection or the large upstream convolutional backbone.
+    \item \emph{Conflation of Post-Hoc Feature Zeroing with Quantum Necessity, and Missing Fourier Surrogates:} Variational data-reuploading circuits act mathematically as truncated trigonometric polynomials in the encoded inputs~\cite{schuld2021effect,shin2023exponential,schreiber2023classical,sweke2025potential}. Furthermore, zeroing off-diagonal observables ($\expect{X_i X_{i+4}} \to 0$) only at inference time in a head trained with batch normalization perturbs the normalized feature distribution out of distribution (OOD), conflating ordinary feature ablation with physical dependence on quantum phase coherence.
+\end{enumerate}
+
+In this paper, we address all five vulnerabilities through a transparent, fully audited methodological and empirical benchmark. Rather than claiming clinical diagnostic superiority or computational quantum advantage from an 8-qubit classical simulation, we investigate a focused scientific question: \emph{When patient-identity leakage, outer-fold checkpoint peeking, and classical bypass shortcuts are eliminated on calibrated radiometric breast thermograms, does a strictly reflection-equivariant bilateral data-reuploading PQC provide any measurable classification advantage over parameter-matched classical networks or explicit multi-harmonic and random Fourier feature surrogates?}
+
+Our specific contributions are fourfold:
+\begin{enumerate}
+    \item \textbf{Leakage-Free Radiometric Preprocessing and Sternal Alignment Audit:} We process all $1,107$ calibrated floating-point Celsius temperature matrices (`TXT`) from the dynamic-protocol DMR-IR radiometric cohort ($N = 55$ unique patients: $36$ malignant, $19$ normal; merging duplicate examination directory \texttt{0139} into \texttt{0138}). Using automated Otsu torso segmentation, interior xiphoid fiducial masking, and foreground tissue $z$-score standardization, our pipeline achieves zero segmentation fallbacks ($0/1,107$ frames) and aligns the crop center with the physical xiphoid fiducial marker within $8.27 \pm 5.70$~px at the patient level ($3.69\% \pm 2.54\%$ of crop width across $46/55$ patients; $7.81 \pm 5.88$~px across $799$ frames). We also explicitly audit raw-input reflection behavior prior to cropping versus exact reflection equivariance on centered tensors.
+    \item \textbf{Strictly $\Pi_{LR}$-Equivariant Bilateral PQC and Machine-Verified Parameter Reconciliation:} Removing the classical bypass so classification depends solely on $20$ Pauli observables, we extract contralateral embeddings via horizontal reflection ($\mathcal{R}_x$), project them through a shared hemithorax encoder ($2,052$ parameters) and a symmetric contralateral difference encoder ($2,052$ parameters), and couple homologous qubits $(q_i, q_{i+4})$ via register-exchange-invariant $ZZ$ and $XX$ Ising interactions. We prove exact reflection equivariance $\Pi_{LR}\ket{\psi(\mathcal{R}_x \tilde{T})} = \ket{\psi(\tilde{T})}$ on centered tensors (Proposition~\ref{prop:equivariance}) and characterize the circuit's free-variable multivariate Fourier support $\Omega_L \times \Omega_R \times \Omega_{\text{pair}} = \{-L, \dots, L\}^4 \times \{-L, \dots, L\}^4 \times \{-2L, \dots, 2L\}^4$ (Proposition~\ref{prop:fourier}). We provide a machine-generated parameter audit of the ResNet-18 backbone ($2,782,784$ frozen parameters in `conv1`--`layer3`; $8,393,728$ Stage-1 trainable parameters in `layer4`) and every head component.
+    \item \textbf{Nested Patient-Grouped Hold-Out Benchmark Against Additive and Joint-Spectrum Fourier Surrogates:} Under nested patient-grouped hold-out validation within outer five-fold cross-validation across $3$ seeds ($150$ trained head models across $10$ architectures), we compare the $\Pi_{LR}$-equivariant bilateral PQC ($4,226$ head parameters, including $40$ quantum parameters) against an additive multi-harmonic Fourier baseline ($36$ explicit features, $4,250$ parameters), a genuine joint-spectrum random Fourier feature (RFF) surrogate ($36$ multivariate features sampled from $\Omega_L \times \Omega_R \times \Omega_{\text{pair}}$, $4,250$ parameters)~\cite{schreiber2023classical,sweke2025potential}, a retrained diagonal-only PQC ($\expect{X_i X_{i+4}} \equiv 0$), and an unconstrained $512$-dimensional linear reference ($4,098$ parameters). Analytical DeLong tests~\cite{delong1988comparing,sun2014fast}, paired bootstrap intervals, and exact McNemar tests detect no statistically significant quantum advantage over any classical or separable baseline (all $p_{\text{DeLong}} \ge 0.116$).
+    \item \textbf{De-Confounding Readout Normalization, Joint-Bitstring Shot Scaling, and Per-Seed Observable Polarity:} We show that post-hoc zeroing of $4$ pre-normalization features degrades both the PQC ($-2.58\%$ single-seed AUC) and a matched classical readout control ($-6.09\%$ single-seed AUC) by perturbing the `BatchNorm1d(20)` statistics, whereas retraining the PQC without $\expect{X_i X_{i+4}}$ yields similar observed performance ($95.76\%$ vs.\ $95.61\%$ OOF AUC, $p_{\text{DeLong}} = 0.933$). Evaluating observables per individual seed (without cross-seed qubit averaging) reveals that learned $\expect{Z_i Z_{i+4}}$ and $\expect{X_i X_{i+4}}$ correlators invert sign across random seeds while bipartite entanglement entropy ($S(\rho_L) \approx 0.39$--$0.42$~nats) never separates malignant from normal patients ($p \ge 0.626$).
+\end{enumerate}
+
+\section{Related Work and Context}
+\label{sec:related}
+
+\subsection{Automated Breast Thermography on DMR-IR}
+The Database for Mastology Research with Infrared Image (DMR-IR), established by Silva et al.~\cite{silva2014dmrir} at the Visual Lab of the Federal Fluminense University (UFF) under ethics approval from the Antônio Pedro University Hospital Ethics Committee (CEP-HUAP/UFF, registered at Plataforma Brasil), is the primary public repository for infrared breast thermography. Under its dynamic acquisition protocol, subjects undergo fan-induced cold stress followed by sequential capture of $20$ frontal thermograms over $5$~minutes using a FLIR ThermaCAM SC620 infrared camera ($640 \times 480$ spatial resolution, thermal sensitivity $< 0.04^\circ\text{C}$).
+
+Numerous studies have reported classification accuracies of $92\%$--$99\%$ on DMR-IR using texture features and deep CNNs~\cite{borchartt2013breast,ekici2020breast,gonzalez2021thermography,chatterjee2022dragonfly,pramanik2023breast,mohamed2022deep}. However, as documented in recent methodological reviews, three practices pervade this literature: (i) manual or heuristic cropping of tight breast ROIs; (ii) ingestion of 8-bit pseudo-color renders rather than calibrated temperature matrices; and (iii) frame-level random splitting across the $20$-frame dynamic sequences, which leaks patient identity across train and test partitions. When evaluated strictly at the patient level on full-frame calibrated matrices without manual ROI cropping, classification performance is constrained by inter-subject vascular variability and small cohort size.
+
+\subsection{Quantum Machine Learning, Symmetries, and Classical Fourier Surrogates}
+Parameterized quantum circuits encode classical inputs $\mathbf{x}$ into an $n$-qubit state $\ket{\psi(\mathbf{x}, \bm{\omega})}$ via unitary gates followed by local Pauli measurements~\cite{benedetti2019parameterized,cerezo2021variational}. Early medical HQCNNs~\cite{houssein2022hybrid,azevedo2022quantum,wei2023quantum} replaced a dense layer of a pretrained CNN with an unstructured 4- to 8-qubit circuit using single-layer angle encoding ($L = 1$). Schuld et al.~\cite{schuld2021effect} and Pérez-Salinas et al.~\cite{perezsalinas2020data} proved that encoding a coordinate $K$ times via Pauli rotations restricts expectation values to a truncated Fourier series of harmonic degree at most $K$.
+
+Consequently, Schreiber et al.~\cite{schreiber2023classical}, Shin et al.~\cite{shin2023exponential}, Bowles et al.~\cite{bowles2024better}, and Sweke et al.~\cite{sweke2025potential} demonstrated that small-qubit variational quantum classifiers can be matched or outperformed by classical Fourier surrogates---including explicit harmonic bases and random Fourier feature (RFF) models~\cite{rahimi2007random,landman2022quantum} sampled from the circuit's frequency support. Meanwhile, geometric QML frameworks~\cite{meyer2023exploiting,larocca2022group,nguyen2022theory} show that enforcing group equivariance reduces the trainable parameter space of a PQC, but whether an exactly reflection-equivariant bilateral PQC provides any empirical gain over equivariant classical networks or Fourier surrogates on clinical thermograms has not previously been tested under leakage-free nested patient validation.
+
+\section{Radiometric Preprocessing and Sternal Alignment Audit}
+\label{sec:preprocessing}
+
+\subsection{Cohort Scope, Archive Provenance, and De-Duplication}
+Although the broader DMR-IR web portal indexes static bitmap images across a larger registry of examinations, the complete dynamic-protocol calibrated radiometric matrix release distributed with the foundational DMR-IR thesis archive (\emph{Imagens e Matrizes da Tese de Thiago Alves Elias da Silva}, Visual Lab/UFF~\cite{silva2014new,silva2014dmrir}) consists of two structured cohorts containing raw ASCII floating-point Celsius matrices (`Matrizes/*.txt`, $480 \times 640$ resolution): the methodology development cohort (\texttt{Desenvolvimento da Metodologia}, $44$ patient folders: $31$ \texttt{DOENTES} [biopsy-confirmed malignant] and $13$ \texttt{SAUDAVEIS} [healthy normal]) and the independent test cohort (\texttt{12 Novos Casos de Testes}, $12$ patient folders: $6$ \texttt{DOENTES} and $6$ \texttt{SAUDAVEIS}), totaling $56$ patient directories.
+
+Auditing all $56$ directories against patient identifiers and acquisition timestamps revealed that directory \texttt{0139} ($19$ frames) is a duplicate record of malignant patient \texttt{0138}. Merging \texttt{0139} into \texttt{0138} yields $N = 55$ unique patients ($36$ malignant, $19$ normal) across $1,107$ calibrated temperature matrices ($727$ malignant frames, $380$ normal frames; mean $20.1$ frames per patient). At the patient level ($N = 55$), the majority-class baseline is $36/55 = 65.45\%$; a single normal patient represents a $1/19 = 5.26\%$ step in specificity, and a single malignant patient represents a $1/36 = 2.78\%$ step in sensitivity ($1/55 = 1.82\%$ in overall accuracy).
+
+\subsection{Automated Torso Segmentation, Fiducial Masking, and Tissue $Z$-Score Standardization}
+To avoid both manual ROI annotation and pseudo-color distortion, each raw temperature matrix $T \in \mathbb{R}^{480 \times 640}$ is processed by a deterministic four-stage pipeline (`prepare_radiometric_dataset.py`):
+\begin{enumerate}
+    \item \textbf{Otsu Foreground Torso Segmentation:} We compute the Otsu threshold $T_{\text{Otsu}}(T)$~\cite{otsu1979threshold} over the raw Celsius histogram to obtain the initial binary body mask $M_{\text{fg}}(u,v) = \mathbb{I}[T(u,v) > T_{\text{Otsu}}]$. Across rows $u \in [60, 440)$, columns with foreground occupancy $> 20\%$ define the horizontal torso bounds $[v_{\text{left}}, v_{\text{right}}]$ and estimated midline $v_{\text{mid}} = \lfloor \frac{1}{2}(v_{\text{left}} + v_{\text{right}}) \rfloor$ (with fallback $v_{\text{mid}} = 320$ if fewer than $20$ valid columns exist). Across all $1,107$ frames in the cohort, $1,107/1,107$ ($100.0\%$) succeeded without triggering the fallback ($v_{\text{mid}} \in [245, 401]$).
+    \item \textbf{Interior Xiphoid Fiducial Detection and Masking:} During clinical acquisition, a cold styrofoam fiducial marker is often placed over the xiphoid process of the lower sternum. We identify interior holes inside the binary-filled torso silhouette together with cold pixels ($T(u,v) < T_{\text{med}} - 1.2^\circ\text{C}$, where $T_{\text{med}} = \mathrm{median}\{T(u,v) : M_{\text{fg}}(u,v) = 1\}$) inside the central lower sternal box ($u \in [240, 470), v \in [v_{\text{mid}}-55, v_{\text{mid}}+55)$), dilate this fiducial mask $M_{\text{fid}}$ by $3$~iterations, and define the clean biological tissue mask $M_{\text{tissue}} = M_{\text{fg}} \wedge (\neg M_{\text{fid}})$.
+    \item \textbf{Affine-Invariant Foreground Tissue $Z$-Score Standardization:} Over the active biological tissue pixels $M_{\text{tissue}}$, we compute the patient frame's tissue mean $\mu_{\text{fg}}$ and standard deviation $\sigma_{\text{fg}} > 0$ and standardize every pixel via:
+    \begin{equation}
+        z(u,v) = \begin{cases}
+            \dfrac{T(u,v) - \mu_{\text{fg}}}{\sigma_{\text{fg}}}, & \text{if } M_{\text{tissue}}(u,v) = 1, \\[6pt]
+            0.0, & \text{otherwise.}
+        \end{cases}
+        \label{eq:zscore}
+    \end{equation}
+    Setting background and masked fiducial pixels to $0.0$ assigns them the exact mean tissue temperature ($\mu_{\text{fg}}$), preventing ambient room drift or artificial cold spots from creating spurious edges. Note that for a fixed tissue mask $M_{\text{tissue}}$, $z(u,v)$ is strictly invariant under any positive affine camera recalibration $T \mapsto a T + b$ ($a > 0$).
+    \item \textbf{Symmetric Bilateral Cropping and Resizing:} With half-width $w = \min(v_{\text{mid}}, 640 - v_{\text{mid}}, 280)$, we extract the vertical torso crop $z[30:460,\, v_{\text{mid}} - w : v_{\text{mid}} + w]$ and resize via bilinear interpolation (`align_corners=False`) to $224 \times 224$. Finally, $z$ is clamped to $[-2.5, +2.5]\sigma_{\text{fg}}$, mapped affinely to $[0, 1]$, replicated across $3$ channels, and normalized by ImageNet channel statistics to yield the registered input tensor $\tilde{T} \in \mathbb{R}^{3 \times 224 \times 224}$.
+\end{enumerate}
+
+\subsection{Quantitative Audit of Sternal Alignment and Raw-Input Reflection}
+We conducted three quantitative audits of this preprocessing pipeline across all $1,107$ frames ($55$ patients):
+\begin{enumerate}
+    \item \emph{Automated Fiducial Centroid Offset (Frame-Level and Patient-Level):} A masked interior xiphoid fiducial region ($\ge 25$~px in the lower sternal zone of the $224 \times 224$ grid) was detected in $799 / 1,107$ frames ($72.2\%$), spanning $46 / 55$ unique patients ($83.6\%$). Across the $799$ frames, the absolute horizontal offset between the crop midpoint ($v = 111.5$) and the fiducial centroid is $7.81 \pm 5.88$~px (median $6.06$~px), or $3.48\% \pm 2.63\%$ of the $224$-pixel width. Aggregating frames within each patient first across the $46$ patients yields a **patient-level mean absolute offset of $8.27 \pm 5.70$~px** (median $7.10$~px, interquartile range $8.83$~px), or **$3.69\% \pm 2.54\%$ of crop width**.
+    \item \emph{Direct Raw-Celsius Cold-Spot Verification:} Sampling one raw $480 \times 640$ `.txt` matrix per patient ($55$ frames) and directly locating the physical xiphoid cold spot ($> 1.5^\circ\text{C}$ below $T_{\text{med}}$ in the lower sternal zone, present in $37/55$ patients) without relying on the preprocessed mask confirmed a mean offset of $8.75 \pm 5.29$~px ($3.91\%$ of crop width). Thus, automated Otsu silhouette centering provides **approximate anatomical sternal alignment within $\sim 3.5\%$--$3.9\%$ of torso width**, rather than exact zero-error landmark registration.
+    \item \emph{Raw-Matrix vs.\ Post-Crop Reflection Compatibility:} If a raw $480 \times 640$ matrix is horizontally reflected prior to `process_matrix`, integer flooring in $v_{\text{mid}} = \lfloor \frac{1}{2}(v_{\text{left}} + v_{\text{right}}) \rfloor$ and asymmetric slice indexing $[v_{\text{mid}}-w : v_{\text{mid}}+w]$ produce a $1$-column shift on the $640$-pixel grid whenever $v_{\text{left}} + v_{\text{right}}$ is odd ($20/55$ patients, $36.4\%$; $1/640 = 0.16\%$ of raw width). Consequently, our theoretical equivariance theorem (Proposition~\ref{prop:equivariance}) is stated and proved strictly for the registered tensor $\tilde{T} \in \mathbb{R}^{3 \times 224 \times 224}$.
+\end{enumerate}
+
+\section{Methodology: Strictly Equivariant Bilateral Data-Reuploading PQC}
+\label{sec:methodology}
+
+\subsection{Reflection-Standardized Hemithorax Extraction and Dual Encoder Projections}
+Let $\mathcal{R}_x : \mathbb{R}^{C \times H \times W} \to \mathbb{R}^{C \times H \times W}$ denote the horizontal reflection operator mapping column $v \mapsto W - 1 - v$ on the centered $224 \times 224$ tensor $\tilde{T}$. A pretrained ResNet-18 feature extractor~\cite{he2016deep} $\mathcal{F}_{\text{trunk}} : \mathbb{R}^{3 \times 224 \times 224} \to \mathbb{R}^{512 \times 7 \times 7}$ is not inherently reflection equivariant because its learned $3 \times 3$ filters need not be horizontally symmetric. To guarantee exact contralateral symmetry without constraining the spatial kernels of $\mathcal{F}_{\text{trunk}}$, we pass both $\tilde{T}$ and its horizontal reflection $\mathcal{R}_x \tilde{T}$ through $\mathcal{F}_{\text{trunk}}$ and average-pool over the left three columns ($\text{cols } 0..2$ of the $7 \times 7$ feature grid, excluding the central midline column $v = 3$):
+\begin{align}
+    \mathbf{h}_L(\tilde{T}) &= \frac{1}{21} \sum_{u=0}^{6} \sum_{v=0}^{2} \left[\mathcal{F}_{\text{trunk}}(\tilde{T})\right]_{:, u, v} \in \mathbb{R}^{512}, \label{eq:hl} \\
+    \mathbf{h}_R(\tilde{T}) &= \frac{1}{21} \sum_{u=0}^{6} \sum_{v=0}^{2} \left[\mathcal{F}_{\text{trunk}}(\mathcal{R}_x \tilde{T})\right]_{:, u, v} \in \mathbb{R}^{512}. \label{eq:hr}
+\end{align}
+Because $\mathcal{R}_x(\mathcal{R}_x \tilde{T}) = \tilde{T}$, reflecting the input tensor $\tilde{T}$ exactly swaps the two $512$-dimensional hemithorax embeddings:
+\begin{equation}
+    \mathbf{h}_L(\mathcal{R}_x \tilde{T}) = \mathbf{h}_R(\tilde{T}), \qquad \mathbf{h}_R(\mathcal{R}_x \tilde{T}) = \mathbf{h}_L(\tilde{T}).
+    \label{eq:h_swap}
+\end{equation}
+
+After applying dropout ($p = 0.35$ during training), all bilateral architectures map $(\mathbf{h}_L, \mathbf{h}_R)$ into rotation angles using **two distinct, forward-active linear projections** with no redundant or unused parameters:
+\begin{enumerate}
+    \item A shared hemithorax projection `hemi_encoder` ($W_{\text{hemi}} \in \mathbb{R}^{4 \times 512}, \mathbf{b}_{\text{hemi}} \in \mathbb{R}^4$, comprising $512 \times 4 + 4 = 2,052$ unique trainable parameters) applied identically to both $\mathbf{h}_L$ and $\mathbf{h}_R$:
+    \begin{align}
+        \bm{\theta}_L &= \frac{\pi}{4}\tanh\!\left(W_{\text{hemi}}\mathbf{h}_L + \mathbf{b}_{\text{hemi}}\right) \in \left[-\frac{\pi}{4}, \frac{\pi}{4}\right]^4, \label{eq:thetaL} \\
+        \bm{\theta}_R &= \frac{\pi}{4}\tanh\!\left(W_{\text{hemi}}\mathbf{h}_R + \mathbf{b}_{\text{hemi}}\right) \in \left[-\frac{\pi}{4}, \frac{\pi}{4}\right]^4. \label{eq:thetaR}
+    \end{align}
+    \item A dedicated contralateral difference projection `diff_encoder` ($W_{\text{diff}} \in \mathbb{R}^{4 \times 512}, \mathbf{b}_{\text{diff}} \in \mathbb{R}^4$, comprising $512 \times 4 + 4 = 2,052$ unique trainable parameters) acting on the elementwise absolute feature difference $|\mathbf{h}_L - \mathbf{h}_R|$:
+    \begin{equation}
+        \bm{\phi}_{\text{pair}} = \frac{\pi}{4}\tanh\!\left(W_{\text{diff}}|\mathbf{h}_L - \mathbf{h}_R| + \mathbf{b}_{\text{diff}}\right) \in \left[-\frac{\pi}{4}, \frac{\pi}{4}\right]^4.
+        \label{eq:phi_pair}
+    \end{equation}
+\end{enumerate}
+Together, `hemi_encoder` ($2,052$ parameters) and `diff_encoder` ($2,052$ parameters) account for exactly **$4,104$ unique, registered, forward-active trainable encoder parameters**, matching the $512 \times 8 + 8 = 4,104$ parameters of the `global_encoder` ($\mathbb{R}^{512} \to \mathbb{R}^8$) used in the unstructured 1D baselines. Under $\tilde{T} \mapsto \mathcal{R}_x \tilde{T}$, Eq.~\eqref{eq:h_swap} guarantees that $\bm{\theta}_L \leftrightarrow \bm{\theta}_R$ while $|\mathbf{h}_L - \mathbf{h}_R|$ and $\bm{\phi}_{\text{pair}}$ remain strictly invariant.
+
+\subsection{Bilateral 8-Qubit Circuit Topology and $\Pi_{LR}$ Equivariance}
+We partition an $n = 8$ qubit register into a 4-qubit left hemithorax register $\mathcal{Q}_L = \{q_0, q_1, q_2, q_3\}$ and a 4-qubit right hemithorax register $\mathcal{Q}_R = \{q_4, q_5, q_6, q_7\}$, initialized in $\ket{\psi_0} = \ket{0}^{\otimes 8}$. Let $\Pi_{LR} = \prod_{i=0}^{3} \mathrm{SWAP}(q_i, q_{i+4})$ be the unitary register-exchange operator, satisfying $\Pi_{LR}^\dagger = \Pi_{LR}$ and $\Pi_{LR}^2 = \mathbb{I}$.
+
+Across $L \in \{1, 2\}$ data-reuploading layers ($\ell = 0, \dots, L-1$), each layer executes three unitary operations:
+\begin{enumerate}
+    \item \emph{Bilateral Angle and Difference Reuploading $U_{\text{enc}}(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}})$:} Each left qubit $q_i$ and right qubit $q_{i+4}$ encodes its local hemithorax angle via $R_Y$ followed by the shared contralateral difference angle $\phi_{\text{pair}, i}$ via $R_Z$:
+    \begin{equation}
+        U_{\text{enc}} = \bigotimes_{i=0}^{3} \left( R_Z(\phi_{\text{pair},i}) R_Y(\theta_{L,i}) \right)_{q_i} \otimes \left( R_Z(\phi_{\text{pair},i}) R_Y(\theta_{R,i}) \right)_{q_{i+4}}.
+        \label{eq:u_enc}
+    \end{equation}
+    \item \emph{Tied Intra-Hemisphere SU(2) and Ring CNOT Layer $U_{\text{intra}}^{(\ell)}(\bm{\omega}^{(\ell)})$:} Each homologous pair $(q_i, q_{i+4})$ undergoes an identical 3-parameter Euler rotation $\mathrm{Rot}(\omega_{\ell,i,0}, \omega_{\ell,i,1}, \omega_{\ell,i,2}) = R_Z(\omega_{\ell,i,2}) R_Y(\omega_{\ell,i,1}) R_Z(\omega_{\ell,i,0})$ ($4 \times 3 = 12$ trainable parameters per layer), followed by identical cyclic CNOT rings within $\mathcal{Q}_L$ and $\mathcal{Q}_R$:
+    \begin{align}
+        U_{\text{intra}}^{(\ell)} &= \left(\prod_{i=0}^{3} \mathrm{CNOT}(q_i, q_{(i+1)\bmod 4})\right) \left(\prod_{i=0}^{3} \mathrm{CNOT}(q_{i+4}, q_{4 + ((i+1)\bmod 4)})\right) \nonumber \\
+        &\quad \times \bigotimes_{i=0}^{3} \mathrm{Rot}(\bm{\omega}_{\ell,i})_{q_i} \otimes \mathrm{Rot}(\bm{\omega}_{\ell,i})_{q_{i+4}}.
+        \label{eq:u_intra}
+    \end{align}
+    \item \emph{Symmetric Contralateral Ising Bridge $U_{\text{contra}}^{(\ell)}(\bm{\gamma}^{(\ell)})$:} Directional $\mathrm{CNOT}(q_i, q_{i+4})$ gates break reflection symmetry because $\Pi_{LR}\mathrm{CNOT}(q_i, q_{i+4})\Pi_{LR} = \mathrm{CNOT}(q_{i+4}, q_i) \neq \mathrm{CNOT}(q_i, q_{i+4})$. Instead, we couple homologous pairs $(q_i, q_{i+4})$ via commuting two-body $ZZ$ and $XX$ Ising interactions with trainable angles $\gamma_{\ell,i,0}, \gamma_{\ell,i,1} \in \mathbb{R}$ ($4 \times 2 = 8$ trainable parameters per layer, used identically in both $L=1$ and $L=2$ equivariant models):
+    \begin{equation}
+        U_{\text{contra}}^{(\ell)} = \prod_{i=0}^{3} R_{XX}^{(q_i, q_{i+4})}\!\left(\gamma_{\ell,i,1}\right) R_{ZZ}^{(q_i, q_{i+4})}\!\left(\gamma_{\ell,i,0}\right),
+        \label{eq:u_contra}
+    \end{equation}
+    where $R_{ZZ}(\gamma) = \exp(-i\frac{\gamma}{2} Z \otimes Z)$ and $R_{XX}(\gamma) = \exp(-i\frac{\gamma}{2} X \otimes X)$.
+\end{enumerate}
+
+The resulting $L$-layer 8-qubit state is:
+\begin{equation}
+    \ket{\psi(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}})} = \left( \prod_{\ell=L-1}^{0} U_{\text{contra}}^{(\ell)}(\bm{\gamma}^{(\ell)})\, U_{\text{intra}}^{(\ell)}(\bm{\omega}^{(\ell)})\, U_{\text{enc}}(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}}) \right) \ket{0}^{\otimes 8}.
+    \label{eq:psi_final}
+\end{equation}
+Thus, each layer contains $12 + 8 = 20$ trainable quantum circuit parameters ($20$ quantum parameters for $L=1$ in `quantum_1layer`, $40$ quantum parameters for $L=2$ in `quantum_equivariant` and `quantum_diagonal_retrained`, and $24$ quantum parameters for $L=2$ when $U_{\text{contra}}^{(\ell)} = \mathbb{I}$ in `quantum_separable`).
+
+\subsection{20-Observable Readout and Reflection-Symmetric Head}
+To test the quantum bottleneck without classical bypass confounding, no classical features bypass the circuit. We measure $20$ Pauli observables across two measurement settings:
+\begin{itemize}
+    \item \emph{Setting 1 ($Z^{\otimes 8}$ computational basis):} Single-qubit marginals $\mathbf{z}_L = (\expect{Z_0}, \dots, \expect{Z_3}) \in [-1,1]^4$ and $\mathbf{z}_R = (\expect{Z_4}, \dots, \expect{Z_7}) \in [-1,1]^4$; contralateral $Z$-parities $\mathbf{c}_{ZZ} = (\expect{Z_0 Z_4}, \dots, \expect{Z_3 Z_7}) \in [-1,1]^4$; and intra-hemisphere ring parities $\mathbf{r}_{ZZ,L} = (\expect{Z_i Z_{(i+1)\bmod 4}})_{i=0}^3 \in [-1,1]^4$ and $\mathbf{r}_{ZZ,R} = (\expect{Z_{4+i} Z_{4+((i+1)\bmod 4)}})_{i=0}^3 \in [-1,1]^4$.
+    \item \emph{Setting 2 ($X^{\otimes 8}$ Hadamard-rotated basis):} Contralateral $X$-basis correlators $\mathbf{c}_{XX} = (\expect{X_0 X_4}, \dots, \expect{X_3 X_7}) \in [-1,1]^4$.
+\end{itemize}
+These are combined into a $20$-dimensional permutation-invariant feature vector:
+\begin{equation}
+    \mathbf{s}_{\text{sym}}(\ket{\psi}) = \Big[ \tfrac{1}{2}(\mathbf{z}_L + \mathbf{z}_R),\; |\mathbf{z}_L - \mathbf{z}_R|,\; \mathbf{c}_{ZZ},\; \mathbf{c}_{XX},\; \tfrac{1}{2}(\mathbf{r}_{ZZ,L} + \mathbf{r}_{ZZ,R}) \Big] \in \mathbb{R}^{20},
+    \label{eq:s_sym}
+\end{equation}
+which feeds into `nn.BatchNorm1d(20)` ($40$ trainable affine parameters $\bm{\gamma}_{\text{BN}}, \bm{\beta}_{\text{BN}}$, plus $41$ non-trainable running state buffers) followed by `nn.Linear(20, 2)` ($42$ trainable parameters), totaling **$82$ trainable readout head parameters**.
+
+\subsection{Mathematical Properties of the Bilateral Architecture}
+
+\begin{proposition}[Strict Reflection Equivariance on Registered Tensors]
+\label{prop:equivariance}
+Let $\tilde{T} \in \mathbb{R}^{3 \times 224 \times 224}$ be a registered input tensor and $\mathcal{R}_x \tilde{T}$ its horizontal reflection. Under Eqs.~\eqref{eq:hl}--\eqref{eq:psi_final} in deterministic evaluation mode, the output quantum state is strictly equivariant under register exchange $\Pi_{LR}$:
+\begin{equation}
+    \ket{\psi(\mathcal{R}_x \tilde{T})} = \Pi_{LR} \ket{\psi(\tilde{T})},
+    \label{eq:prop_equiv}
+\end{equation}
+and the symmetrized 20-observable vector and final classifier logits are strictly invariant: $\mathbf{s}_{\text{sym}}(\ket{\psi(\mathcal{R}_x \tilde{T})}) = \mathbf{s}_{\text{sym}}(\ket{\psi(\tilde{T})})$ and $\hat{\mathbf{y}}(\mathcal{R}_x \tilde{T}) = \hat{\mathbf{y}}(\tilde{T})$.
+\end{proposition}
+
+\begin{proof}
+By Eqs.~\eqref{eq:h_swap}--\eqref{eq:phi_pair}, reflecting $\tilde{T} \mapsto \mathcal{R}_x \tilde{T}$ exchanges $\bm{\theta}_L \leftrightarrow \bm{\theta}_R$ while preserving $\bm{\phi}_{\text{pair}}$. Conjugating $U_{\text{enc}}$ in Eq.~\eqref{eq:u_enc} by $\Pi_{LR} = \prod_{i=0}^3 \mathrm{SWAP}(q_i, q_{i+4})$ swaps the single-qubit gates on $q_i$ and $q_{i+4}$, giving $\Pi_{LR} U_{\text{enc}}(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}}) \Pi_{LR} = U_{\text{enc}}(\bm{\theta}_R, \bm{\theta}_L, \bm{\phi}_{\text{pair}})$. Because $U_{\text{intra}}^{(\ell)}$ applies identical rotations $\mathrm{Rot}(\bm{\omega}_{\ell,i})$ and identical cyclic CNOT rings to $\mathcal{Q}_L$ and $\mathcal{Q}_R$, $[\Pi_{LR}, U_{\text{intra}}^{(\ell)}] = 0$. Because $Z_i \otimes Z_{i+4}$ and $X_i \otimes X_{i+4}$ are symmetric under factor exchange, $[\Pi_{LR}, U_{\text{contra}}^{(\ell)}] = 0$. Since $\Pi_{LR}\ket{0}^{\otimes 8} = \ket{0}^{\otimes 8}$ and $\Pi_{LR}^2 = \mathbb{I}$, Eq.~\eqref{eq:prop_equiv} follows. Under $\ket{\psi} \mapsto \Pi_{LR}\ket{\psi}$, $\mathbf{z}_L \leftrightarrow \mathbf{z}_R$ and $\mathbf{r}_{ZZ,L} \leftrightarrow \mathbf{r}_{ZZ,R}$, while $\mathbf{c}_{ZZ}$ and $\mathbf{c}_{XX}$ are unchanged, leaving $\mathbf{s}_{\text{sym}}(\ket{\psi})$ and $\hat{\mathbf{y}}(\tilde{T})$ invariant. Across all $15$ trained outer-fold checkpoints, the maximum numerical discrepancy between $\hat{\mathbf{y}}(\tilde{T})$ and $\hat{\mathbf{y}}(\mathcal{R}_x \tilde{T})$ in IEEE-754 float32 arithmetic is $1.94 \times 10^{-7}$.
+\end{proof}
+
+\begin{proposition}[Free-Variable Joint Trigonometric Support of Bilateral Reuploading]
+\label{prop:fourier}
+Treat $(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}}) \in \mathbb{R}^4 \times \mathbb{R}^4 \times \mathbb{R}^4$ as free input variables to the $L$-layer circuit~\eqref{eq:psi_final}. Any observable expectation value $f(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}}) = \bra{\psi} \mathcal{M} \ket{\psi}$ expands as a multivariate trigonometric polynomial over the joint frequency lattice $\Omega_{\text{joint}} = \Omega_L \times \Omega_R \times \Omega_{\text{pair}}$:
+\begin{equation}
+    f(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}}) = \sum_{\mathbf{k} \in \{-L,\dots,L\}^4} \sum_{\mathbf{m} \in \{-L,\dots,L\}^4} \sum_{\mathbf{n} \in \{-2L,\dots,2L\}^4} c_{\mathbf{k}, \mathbf{m}, \mathbf{n}}(\bm{\omega}, \bm{\gamma})\, e^{i(\mathbf{k} \cdot \bm{\theta}_L + \mathbf{m} \cdot \bm{\theta}_R + \mathbf{n} \cdot \bm{\phi}_{\text{pair}})}.
+    \label{eq:fourier_series}
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Each Pauli rotation $R_P(\vartheta) = \exp(-i \frac{\vartheta}{2} P)$ has generator eigenvalues $\{\pm \frac{1}{2}\}$~\cite{schuld2021effect}. Across $L$ layers, each coordinate $\theta_{L,i}$ (resp.\ $\theta_{R,i}$) is uploaded $K_\theta = L$ times (once per layer on $q_i$, resp.\ $q_{i+4}$), yielding integer frequency differences $\mathbf{k}, \mathbf{m} \in \{-L, \dots, L\}^4$. Each coordinate $\phi_{\text{pair},i}$ is uploaded twice per layer---once on $q_i$ and once on $q_{i+4}$---totaling $K_\phi = 2L$ encodings and yielding integer frequencies $\mathbf{n} \in \{-2L, \dots, 2L\}^4$. Because the intra-hemisphere CNOT rings and contralateral Ising bridge entangle coordinates across registers, Eq.~\eqref{eq:fourier_series} spans joint cross-coordinate products $(\mathbf{k}, \mathbf{m}, \mathbf{n}) \in \Omega_{\text{joint}}$.
+\end{proof}
+
+\begin{remark}[Contralateral Parity Decomposition and Computational-Basis Dephasing]
+\label{rem:dephasing}
+For each homologous pair $(q_i, q_{i+4})$, the two-body $Z$-parity decomposes into the product of single-qubit marginals plus connected covariance:
+\begin{equation}
+    \expect{Z_i Z_{i+4}} = \expect{Z_i}\expect{Z_{i+4}} + \Cov_\psi(Z_i, Z_{i+4}).
+    \label{eq:cov_decomp}
+\end{equation}
+Under complete computational-basis dephasing $\mathcal{D}_Z(\rho) = \sum_{b \in \{0,1\}^8} \bra{b}\rho\ket{b}\, \ket{b}\bra{b}$, all computational-basis observables ($\mathbf{z}_L, \mathbf{z}_R, \mathbf{c}_{ZZ}, \mathbf{r}_{ZZ}$) are preserved identically because they are diagonal in the computational basis $\{\ket{b}\}$ and therefore commute with every basis projector $\ket{b}\bra{b}$ (and every local $Z_q$). By contrast, $X_i X_{i+4}$ is strictly off-diagonal in the computational basis (mapping $\ket{b} \mapsto \ket{b \oplus e_i \oplus e_{i+4}}$ and anti-commuting with $Z_i \otimes \mathbb{I}$, even though it commutes with the global parity $Z^{\otimes 8}$), so $\expect{X_i X_{i+4}}_{\mathcal{D}_Z(\rho)} = 0$. Because nonzero $\expect{X_i X_{i+4}}$ occurs even in separable product states such as $\ket{+}\ket{+}$ ($S=0$), and because zeroing $4$ of the $20$ inputs to `BatchNorm1d(20)` at inference time perturbs the normalized readout distribution out of distribution, testing whether $\expect{X_i X_{i+4}}$ is required for learning requires \emph{retraining} the circuit from scratch with $\expect{X_i X_{i+4}} \equiv 0$ (`quantum_diagonal_retrained`).
+\end{remark}
+
+\subsection{Exact Machine-Verified Parameter Audit Across All 10 Benchmark Models}
+Table~\ref{tab:param_audit} reports the machine-generated parameter audit (`registered_params`, `trainable_params`, `unique_params`, `forward_active_params`, and `non_trainable_buffers`) for the ResNet-18 backbone and all ten head architectures:
+
+\begin{table*}[t!]
+\centering
+\caption{Machine-Generated Parameter Audit of the ResNet-18 Backbone and All 10 Head Architectures Verified Directly From the Instantiated PyTorch Modules (\texttt{paper/data/table4\_parameter\_audit.csv}). Every Bilateral Bottleneck Model Uses the Exact Same 4,104-Parameter Dual Projection (\texttt{hemi\_encoder}: 2,052 + \texttt{diff\_encoder}: 2,052) With Zero Unused or Duplicate Parameters.}
+\label{tab:param_audit}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccccc}
+\toprule
+\textbf{Module / Architecture Variant} & \textbf{Internal Layer Specification} & \textbf{Encoder} & \textbf{Quantum} & \textbf{Readout} & \textbf{Registered} & \textbf{Trainable} & \textbf{Unique / Active} & \textbf{Buffers} \\
+\midrule
+ResNet-18 Frozen Trunk (\texttt{conv1..layer3}) & \texttt{conv1+bn1} ($9,536$) + \texttt{layer1} ($147,968$) + \texttt{layer2} ($525,568$) + \texttt{layer3} ($2,099,712$) & --- & --- & --- & $2,782,784$ & $0$ (Frozen) & $2,782,784$ & $4,495$ \\
+ResNet-18 Stage-1 Trainable \texttt{layer4} & \texttt{layer4} ($8,393,728$) [adapted in Stage 1 with temporary \texttt{Linear(512,2)} probe ($1,026$)] & --- & --- & --- & $8,393,728$ & $8,393,728$ & $8,393,728$ & $5,125$ \\
+\midrule
+1.\ Additive Multi-Harmonic Fourier (\texttt{classical\_fourier}) & \texttt{hemi} ($2,052$) + \texttt{diff} ($2,052$) $\to$ 36 explicit harmonics $\to$ \texttt{BN1d(36)} ($72$) + \texttt{Linear(36,2)} ($74$) & $4,104$ & $0$ & $146$ & $4,250$ & $4,250$ & $4,250$ & $73$ \\
+2.\ Unconstrained 512-Dim Ref (\texttt{classical\_512\_linear}) & Direct $[\frac{1}{2}(\mathbf{h}_L+\mathbf{h}_R), |\mathbf{h}_L-\mathbf{h}_R|] \in \mathbb{R}^{1024} \to$ \texttt{BN1d(1024)} ($2,048$) + \texttt{Linear(1024,2)} ($2,050$) & $0$ & $0$ & $4,098$ & $4,098$ & $4,098$ & $4,098$ & $2,049$ \\
+3.\ Classical Standard 1D MLP (\texttt{classical\_1d}) & \texttt{global} \texttt{Linear(512,8)} ($4,104$) $\to$ \texttt{Linear(8,20)} ($180$) + \texttt{SiLU} + \texttt{BN1d(20)} ($40$) + \texttt{Linear(20,2)} ($42$) & $4,104$ & $0$ & $262$ & $4,366$ & $4,366$ & $4,366$ & $41$ \\
+4.\ Joint-Spectrum RFF Surrogate (\texttt{classical\_rff\_joint}) & \texttt{hemi} ($2,052$) + \texttt{diff} ($2,052$) $\to$ 36 joint RFFs $\to$ \texttt{BN1d(36)} ($72$) + \texttt{Linear(36,2)} ($74$) & $4,104$ & $0$ & $146$ & $4,250$ & $4,250$ & $4,250$ & $73$ \\
+5.\ Classical Bilateral MLP (\texttt{classical\_bilateral}) & \texttt{hemi} ($2,052$) + \texttt{diff} ($2,052$) $\to$ 20 features $\to$ \texttt{Linear(20,20)} ($420$) + \texttt{SiLU} + \texttt{BN1d(20)} ($40$) + \texttt{Linear(20,2)} ($42$) & $4,104$ & $0$ & $502$ & $4,606$ & $4,606$ & $4,606$ & $41$ \\
+6.\ Standard 1D PQC (\texttt{quantum\_1d}, $L=2$) & \texttt{global} \texttt{Linear(512,8)} ($4,104$) $\to$ \texttt{StronglyEntangling(2,8,3)} ($48$) $\to$ \texttt{BN1d(20)} ($40$) + \texttt{Linear(20,2)} ($42$) & $4,104$ & $48$ & $82$ & $4,234$ & $4,234$ & $4,234$ & $41$ \\
+7.\ Retrained Diagonal PQC (\texttt{quantum\_diagonal\_retrained}) & \texttt{hemi} ($2,052$) + \texttt{diff} ($2,052$) $\to$ $\bm{\omega}(2,4,3)$ ($24$) + $\bm{\gamma}(2,4,2)$ ($16$), $\expect{XX}\equiv 0 \to$ \texttt{BN1d(20)} ($40$) + \texttt{Linear(20,2)} ($42$) & $4,104$ & $40$ & $82$ & $4,226$ & $4,226$ & $4,226$ & $41$ \\
+8.\ $\Pi_{LR}$-Equivariant Bilateral PQC (\texttt{quantum\_equivariant}, $L=2$) & \texttt{hemi} ($2,052$) + \texttt{diff} ($2,052$) $\to$ $\bm{\omega}(2,4,3)$ ($24$) + $\bm{\gamma}(2,4,2)$ ($16$) $\to$ \texttt{BN1d(20)} ($40$) + \texttt{Linear(20,2)} ($42$) & $4,104$ & $40$ & $82$ & $4,226$ & $4,226$ & $4,226$ & $41$ \\
+9.\ Bilateral PQC Single-Upload (\texttt{quantum\_1layer}, $L=1$) & \texttt{hemi} ($2,052$) + \texttt{diff} ($2,052$) $\to$ $\bm{\omega}(1,4,3)$ ($12$) + $\bm{\gamma}(1,4,2)$ ($8$) $\to$ \texttt{BN1d(20)} ($40$) + \texttt{Linear(20,2)} ($42$) & $4,104$ & $20$ & $82$ & $4,206$ & $4,206$ & $4,206$ & $41$ \\
+10.\ Bilateral Separable PQC (\texttt{quantum\_separable}, $U_{\text{contra}}=\mathbb{I}$) & \texttt{hemi} ($2,052$) + \texttt{diff} ($2,052$) $\to$ $\bm{\omega}(2,4,3)$ ($24$), $\bm{\gamma}=\text{None}$ ($0$) $\to$ \texttt{BN1d(20)} ($40$) + \texttt{Linear(20,2)} ($42$) & $4,104$ & $24$ & $82$ & $4,210$ & $4,210$ & $4,210$ & $41$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+Specifically, the two Fourier surrogates and the unconstrained reference are defined as follows:
+\begin{itemize}
+    \item \textbf{Additive Multi-Harmonic Fourier Baseline (`classical_fourier`, $4,250$ params):} Given $(\bm{\theta}_L, \bm{\theta}_R, \bm{\phi}_{\text{pair}}) \in \mathbb{R}^4 \times \mathbb{R}^4 \times \mathbb{R}^4$, we compute nine explicit $\Pi_{LR}$-invariant 4-dimensional blocks ($9 \times 4 = 36$ features):
+    \begin{align}
+        \mathbf{f}_{c1} &= \tfrac{1}{2}(\cos\bm{\theta}_L + \cos\bm{\theta}_R), & \mathbf{f}_{s1} &= |\sin\bm{\theta}_L - \sin\bm{\theta}_R|, \nonumber \\
+        \mathbf{f}_{c2} &= \tfrac{1}{2}(\cos 2\bm{\theta}_L + \cos 2\bm{\theta}_R), & \mathbf{f}_{s2} &= |\sin 2\bm{\theta}_L - \sin 2\bm{\theta}_R|, \nonumber \\
+        \mathbf{f}_{lr1} &= \cos(\bm{\theta}_L - \bm{\theta}_R), & \mathbf{f}_{lr2} &= \cos(2(\bm{\theta}_L - \bm{\theta}_R)), \nonumber \\
+        \mathbf{f}_{\text{ring}} &= \tfrac{1}{2}\big(\cos(\bm{\theta}_L - \mathrm{roll}(\bm{\theta}_L)) + \cos(\bm{\theta}_R - \mathrm{roll}(\bm{\theta}_R))\big), \span \span \nonumber \\
+        \mathbf{f}_{\theta\phi} &= \tfrac{1}{2}\big(\cos(\bm{\theta}_L + \bm{\phi}_{\text{pair}}) + \cos(\bm{\theta}_R + \bm{\phi}_{\text{pair}})\big), \span \span \nonumber \\
+        \mathbf{f}_{\phi 4} &= \tfrac{1}{4}\textstyle\sum_{m=1}^{4} \cos(m\bm{\phi}_{\text{pair}}), \span \span
+        \label{eq:additive_fourier}
+    \end{align}
+    where $\mathrm{roll}(\cdot)$ shifts the 4-element vector cyclicly by one index. Concatenating these nine blocks yields $\mathbf{f}_{\text{add}} \in \mathbb{R}^{36}$, which feeds into `BatchNorm1d(36) -> Linear(36, 2)` ($146$ readout parameters). Because Eq.~\eqref{eq:additive_fourier} matches the marginal coordinate harmonic orders ($k \in \{1,2\}$, $m \in \{1..4\}$) and pairwise ring/contralateral differences without enumerating all $5^8 \times 9^4$ multivariate tensor-product frequencies of Eq.~\eqref{eq:fourier_series}, we refer to it accurately as an \emph{additive multi-harmonic Fourier baseline}.
+    \item \textbf{Joint-Spectrum Random Fourier Feature Surrogate (`classical_rff_joint`, $4,250$ params):} Following Schreiber et al.~\cite{schreiber2023classical} and Sweke et al.~\cite{sweke2025potential}, we sample $R = 18$ multivariate frequency tuples $(\mathbf{k}_r, \mathbf{m}_r, \mathbf{n}_r) \in \{-2,\dots,2\}^4 \times \{-2,\dots,2\}^4 \times \{-4,\dots,4\}^4$ directly from the joint support $\Omega_{\text{joint}}$ of Proposition~\ref{prop:fourier} (requiring at least two active coordinates and total degree $1 \le \|\mathbf{k}_r\|_1 + \|\mathbf{m}_r\|_1 + \|\mathbf{n}_r\|_1 \le 6$ matching the 2-layer lightcone). With $\Phi_{1,r} = \mathbf{k}_r\cdot\bm{\theta}_L + \mathbf{m}_r\cdot\bm{\theta}_R + \mathbf{n}_r\cdot\bm{\phi}_{\text{pair}}$ and reflected phase $\Phi_{2,r} = \mathbf{m}_r\cdot\bm{\theta}_L + \mathbf{k}_r\cdot\bm{\theta}_R + \mathbf{n}_r\cdot\bm{\phi}_{\text{pair}}$, we form $18$ $\Pi_{LR}$-invariant cosine features $\frac{1}{2}(\cos\Phi_{1,r} + \cos\Phi_{2,r})$ and $18$ $\Pi_{LR}$-invariant sine features $\frac{1}{2}(\sin\Phi_{1,r} + \sin\Phi_{2,r})$, yielding $\bm{\zeta}_{\text{RFF}} \in \mathbb{R}^{36}$ fed into `BatchNorm1d(36) -> Linear(36, 2)` ($146$ readout parameters).
+    \item \textbf{Unconstrained 512-Dim Linear Reference (`classical_512_linear`, $4,098$ params):} To quantify how much information is lost by forcing all bilateral models through the 8-angle bottleneck, we feed the raw symmetrized 512-dimensional hemithorax embeddings $[\frac{1}{2}(\mathbf{h}_L + \mathbf{h}_R), |\mathbf{h}_L - \mathbf{h}_R|] \in \mathbb{R}^{1024}$ directly into `BatchNorm1d(1024) -> Linear(1024, 2)` ($4,098$ trainable parameters).
+\end{itemize}
+
+\section{Experimental Protocol and Results}
+\label{sec:experiments}
+
+\subsection{Nested Patient-Grouped Hold-Out Validation Within Outer Five-Fold Cross-Validation}
+To eliminate both patient-identity leakage and outer-fold checkpoint selection bias~\cite{varma2006bias,cawley2010over}, we use **nested patient-grouped hold-out validation within outer five-fold cross-validation** across the $N = 55$ unique patients (`run_path_b_qml_ablation.py` and `run_round3_updates.py`; exact patient IDs for every split are archived in `outputs/path_b_qml/reproducibility_manifest.json`):
+\begin{enumerate}
+    \item \emph{Outer 5-Fold Split:} `outer_sgkf = StratifiedGroupKFold(n_splits=5)` partitions the $55$ patients into $5$ disjoint outer test folds of $11$ patients each, alongside $44$ outer-development patients per fold.
+    \item \emph{Inner Patient-Grouped Hold-Out Split:} Within each outer fold $f \in \{1,\dots,5\}$, `inner_sgkf = StratifiedGroupKFold(n_splits=5)` partitions the $44$ outer-development patients, and the first stratified split `next(inner_sgkf.split(...))` is selected as a fixed $80\%/20\%$ patient-grouped inner hold-out split comprising $\sim 35$ inner-training patients and $\sim 9$ inner-validation patients ($\sim 6$ malignant, $\sim 3$ normal). Strict three-way patient disjointness ($\mathcal{P}_{\text{inner-train}} \cap \mathcal{P}_{\text{inner-val}} = \emptyset$, $\mathcal{P}_{\text{inner-train}} \cap \mathcal{P}_{\text{outer-test}} = \emptyset$, $\mathcal{P}_{\text{inner-val}} \cap \mathcal{P}_{\text{outer-test}} = \emptyset$) is enforced via runtime assertions.
+    \item \emph{Stage-1 Inner-Validated `layer4` Adaptation (5 Outer Fits):} For each outer fold $f$, `resnet.layer4` ($8,393,728$ parameters) is fine-tuned for $15$ epochs on $\mathcal{P}_{\text{inner-train}}$ (`AdamW`, $\text{lr}=2\times 10^{-5}$, weight decay $10^{-3}$, batch size $64$, class-weighted cross-entropy), and the checkpoint achieving the lowest validation loss on $\mathcal{P}_{\text{inner-val}}$ (`best_l4_loss`) is frozen to extract $(\mathbf{h}_L, \mathbf{h}_R) \in \mathbb{R}^{512}\times\mathbb{R}^{512}$.
+    \item \emph{Stage-2 Inner-Validated Head Training Without Refitting ($10 \text{ Models} \times 5 \text{ Outer Folds} \times 3 \text{ Seeds} = 150$ Fits):} For each random seed $s \in \{42, 142, 242\}$ and outer fold $f$, each head model is trained on $\mathcal{P}_{\text{inner-train}}$ for $25$ epochs (`AdamW`, $\text{lr}=1.2\times 10^{-3}$, weight decay $8\times 10^{-4}$, cosine annealing, batch size $32$, label smoothing $0.05$, random $50\%$ left-right swap augmentation $(\mathbf{h}_L, \mathbf{h}_R) \leftrightarrow (\mathbf{h}_R, \mathbf{h}_L)$). Checkpoints are evaluated at epochs $5..25$ on $\mathcal{P}_{\text{inner-val}}$, and the checkpoint minimizing weighted cross-entropy loss on $\mathcal{P}_{\text{inner-val}}$ (`best_inner_val_loss`) is selected without refitting on all $44$ patients and evaluated strictly once on the $11$ unseen outer-test patients $\mathcal{P}_{\text{outer-test}}$.
+\end{enumerate}
+
+\begin{table*}[t!]
+\centering
+\caption{Controlled 10-Model Nested Hold-Out Patient-Level Benchmark on the Radiometric DMR-IR Cohort ($N = 55$ Unique Patients: $36$ Malignant, $19$ Normal; $1,107$ Frames). Models Are Ranked by the Pre-Specified Primary Endpoint: Out-of-Fold (OOF) 3-Seed Ensemble Patient ROC-AUC. Single-Seed Metrics Report Mean $\pm$ Sample SD ($\mathrm{ddof}=1$) Across Seeds $\{42, 142, 242\}$; Fold SD Is Descriptive Across the 15 Outer Fold-Seed Runs. Paired $\Delta\text{AUC}$ ($p_{\text{DeLong}}$) and $\Delta\text{Acc}$ ($p_{\text{McN}}$) Compare Proposed $\Pi_{LR}$-Equivariant PQC Minus Baseline.}
+\label{tab:ablation_main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccccc}
+\toprule
+\textbf{Architecture Variant} & \textbf{Head Params} & \textbf{Single-Seed AUC} & \textbf{Single-Seed Acc} & \textbf{Fold Acc SD} & \textbf{OOF Ensemble AUC} & \textbf{OOF Ensemble Acc} & \textbf{OOF F1} & \textbf{Sens / Spec} & \textbf{Paired $\Delta\text{AUC}$} & \textbf{Paired $\Delta\text{Acc}$} \\
+ & \textbf{(Enc / Q / Read)} & \textbf{(Mean $\pm$ SD \%)} & \textbf{(Mean $\pm$ SD \%)} & \textbf{(Desc.\ \%)} & \textbf{(\% [95\% Boot CI])} & \textbf{($n/55$ [95\% Boot CI])} & \textbf{(\%)} & \textbf{(\% / \%)} & \textbf{($p_{\text{DeLong}}$ / $p_{\text{boot}}$)} & \textbf{($p_{\text{McN}}$)} \\
+\midrule
+1.\ Additive Multi-Harmonic Fourier Baseline & $4,250$ ($4104/0/146$) & $\mathbf{96.49 \pm 0.67}$ & $\mathbf{90.30 \pm 2.10}$ & $11.57$ & $\mathbf{97.81}$ $[93.7, 100.0]$ & $\mathbf{92.73\%}$ ($51/55$) $[85.5, 98.2]$ & $\mathbf{91.96}$ & $94.44 / 89.47$ & $-2.19\%$ ($0.116 / 0.134$) & $-5.45\%$ ($0.250$) \\
+2.\ Unconstrained 512-Dim Linear Reference & $4,098$ ($0/0/4098$) & $96.39 \pm 1.22$ & $89.70 \pm 2.78$ & $12.89$ & $97.22$ $[92.8, 100.0]$ & $90.91\%$ ($50/55$) $[81.8, 98.2]$ & $90.19$ & $88.89 / \mathbf{94.74}$ & $-1.61\%$ ($0.203 / 0.236$) & $-3.64\%$ ($0.625$) \\
+3.\ Classical Standard 1D MLP & $4,366$ ($4104/0/262$) & $96.05 \pm 0.64$ & $88.48 \pm 1.05$ & $13.36$ & $96.35$ $[91.2, 99.8]$ & $90.91\%$ ($50/55$) $[81.8, 98.2]$ & $89.82$ & $94.44 / 84.21$ & $-0.73\%$ ($0.569 / 0.598$) & $-3.64\%$ ($0.625$) \\
+4.\ Joint-Spectrum RFF Surrogate & $4,250$ ($4104/0/146$) & $94.98 \pm 0.51$ & $89.70 \pm 1.05$ & $11.97$ & $96.05$ $[90.5, 99.7]$ & $90.91\%$ ($50/55$) $[81.8, 98.2]$ & $89.95$ & $91.67 / 89.47$ & $-0.44\%$ ($0.746 / 0.764$) & $-3.64\%$ ($0.625$) \\
+5.\ Classical Bilateral MLP & $4,606$ ($4104/0/502$) & $95.32 \pm 1.46$ & $87.88 \pm 2.10$ & $12.21$ & $96.05$ $[90.6, 99.4]$ & $89.09\%$ ($49/55$) $[80.0, 96.4]$ & $87.94$ & $91.67 / 84.21$ & $-0.44\%$ ($0.808 / 0.817$) & $-1.82\%$ ($1.000$) \\
+6.\ Standard 1D PQC (Unstructured, $L=2$) & $4,234$ ($4104/48/82$) & $96.00 \pm 0.66$ & $87.88 \pm 3.78$ & $14.30$ & $95.91$ $[90.5, 99.4]$ & $89.09\%$ ($49/55$) $[80.0, 96.4]$ & $87.61$ & $94.44 / 78.95$ & $-0.29\%$ ($0.840 / 0.849$) & $-1.82\%$ ($1.000$) \\
+7.\ Retrained Diagonal-Only Bilateral PQC ($\expect{XX}\equiv 0$) & $4,226$ ($4104/40/82$) & $93.52 \pm 2.58$ & $86.06 \pm 2.10$ & $12.34$ & $95.76$ $[90.1, 99.4]$ & $87.27\%$ ($48/55$) $[78.2, 94.5]$ & $86.10$ & $88.89 / 84.21$ & $-0.15\%$ ($0.933 / 0.936$) & $\phantom{+}0.00\%$ ($1.000$) \\
+8.\ $\Pi_{LR}$-Equivariant Bilateral PQC ($L=2$, Proposed) & $4,226$ ($4104/40/82$) & $94.64 \pm 1.40$ & $86.06 \pm 2.10$ & $11.63$ & $95.61$ $[89.8, 99.7]$ & $87.27\%$ ($48/55$) $[78.2, 96.4]$ & $85.75$ & $91.67 / 78.95$ & --- (Ref.) & --- (Ref.) \\
+9.\ Bilateral PQC (Single-Upload $L=1$, $R_{ZZ}+R_{XX}$) & $4,206$ ($4104/20/82$) & $94.44 \pm 1.55$ & $84.24 \pm 1.05$ & $11.97$ & $95.32$ $[89.5, 99.3]$ & $89.09\%$ ($49/55$) $[80.0, 96.4]$ & $87.94$ & $91.67 / 84.21$ & $+0.29\%$ ($0.821 / 0.833$) & $-1.82\%$ ($1.000$) \\
+10.\ Bilateral PQC (Separable Product State, $U_{\text{contra}}=\mathbb{I}$) & $4,210$ ($4104/24/82$) & $94.25 \pm 1.11$ & $86.67 \pm 3.78$ & $16.42$ & $95.32$ $[89.1, 99.3]$ & $87.27\%$ ($48/55$) $[78.2, 96.4]$ & $85.75$ & $91.67 / 78.95$ & $+0.29\%$ ($0.814 / 0.829$) & $\phantom{+}0.00\%$ ($1.000$) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t!]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_roc_and_fold_stability.pdf}
+\caption{Nested hold-out patient-level classification performance and robustness analysis ($N = 55$ unique patients across $3$ random seeds). \textbf{(a)} Out-of-fold patient-level ROC curves across all ten evaluated architectures. \textbf{(b)} Controlled ablation and unconstrained $512$-dimensional reference separating single-seed patient metrics (bars with mean $\pm$ sample SD error bars, $\mathrm{ddof}=1$) from out-of-fold 3-seed ensemble performance (diamond/circle markers). \textbf{(c)} Consistent-estimand comparison of matched classical readout 4-feature zeroing, quantum post-hoc $Z$-dephasing, retrained diagonal-only PQC, and joint-bitstring finite-shot scaling ($R = 20$ repetitions across $3$ seeds), plotting single-seed ROC-AUC (dashed squares) and 3-seed OOF ensemble ROC-AUC (solid diamonds) as distinct curves.}
+\label{fig:roc_ablation}
+\end{figure*}
+
+\subsection{Primary 10-Model Ablation and Paired Statistical Comparisons}
+Table~\ref{tab:ablation_main} and Fig.~\ref{fig:roc_ablation}(a)--(b) summarize the nested patient-level results across all ten models, while Table~\ref{tab:paired_tests} details the paired patient-level comparisons on $N = 55$ subjects using both the **exact analytical DeLong test**~\cite{delong1988comparing,sun2014fast} and $5,000$-iteration paired patient bootstrap resampling alongside exact two-sided binomial McNemar tests~\cite{mcnemar1947note}. Fig.~\ref{fig:confusion_matrices} displays the OOF patient-level confusion matrices. Four principal findings emerge:
+
+\begin{enumerate}
+    \item \textbf{Both Additive and Joint-Spectrum Classical Fourier Models Match or Slightly Exceed the PQC:} The additive multi-harmonic Fourier baseline (`classical_fourier`, $4,250$ params) achieves the highest single-seed ROC-AUC ($96.49\% \pm 0.67\%$) and OOF ensemble ROC-AUC ($97.81\%$, $51/55$ patients). Compared with the proposed $\Pi_{LR}$-equivariant bilateral PQC ($94.64\% \pm 1.40\%$ single-seed AUC; $95.61\%$ OOF AUC, $48/55$ patients), the paired difference is $\Delta\text{AUC} = -2.19\%$ (analytical DeLong $\text{SE} = 1.39\%, z = -1.57, p_{\text{DeLong}} = 0.116$; paired bootstrap $95\%$ CI: $[-5.57\%, 0.00\%]$, $p_{\text{boot}} = 0.134$, where the upper bound of $0.00\%$ reflects a point mass at zero when bootstrap resamples omit the few discordant patients; McNemar $p = 0.250$ on $n_{10}=0, n_{01}=3$). This represents a borderline non-significant trend favoring the additive Fourier baseline. Likewise, the genuine Schreiber/Sweke-style joint-spectrum RFF surrogate (`classical_rff_joint`, $4,250$ params) achieves $94.98\% \pm 0.51\%$ single-seed AUC and $96.05\%$ OOF AUC ($50/55$ patients; $\Delta\text{AUC} = -0.44\%, p_{\text{DeLong}} = 0.746$).
+    \item \textbf{Quantifying the 8-Angle Interface Bottleneck:} The unconstrained $512$-dimensional linear reference (`classical_512_linear`, $4,098$ params) operating directly on $[\frac{1}{2}(\mathbf{h}_L+\mathbf{h}_R), |\mathbf{h}_L-\mathbf{h}_R|] \in \mathbb{R}^{1024}$ achieves $96.39\% \pm 1.22\%$ single-seed AUC and $97.22\%$ OOF AUC ($50/55$ patients, specificity $18/19 = 94.74\%$; $\Delta\text{AUC} = -1.61\%$ vs.\ PQC, $p_{\text{DeLong}} = 0.203$). Thus, compressing the $1024$-dimensional bilateral representation into an $8$-angle quantum interface incurs a modest $\sim 1.6\%$ AUC reduction unless expanded by an explicit harmonic basis.
+    \item \textbf{No Detected Advantage of Entanglement or Depth Within the Quantum Family:} Comparing `quantum_equivariant` ($L=2$) against the unentangled product-state circuit (`quantum_separable`, $U_{\text{contra}}=\mathbb{I}, S(\rho_L)\equiv 0$) yields $\Delta\text{AUC} = +0.29\%$ (DeLong $\text{SE} = 1.25\%, p_{\text{DeLong}} = 0.814$; $\Delta\text{Acc} = 0.00\%, 48/55$ vs.\ $48/55$, McNemar $p = 1.000$). Comparing $L=2$ against single-upload $L=1$ (`quantum_1layer`, which uses the exact same $R_{ZZ}+R_{XX}$ Ising bridge) also yields $\Delta\text{AUC} = +0.29\%$ ($p_{\text{DeLong}} = 0.821$; $\Delta\text{Acc} = -1.82\%, 48/55$ vs.\ $49/55$, McNemar $p = 1.000$). Descriptive cross-fold accuracy SD across the $15$ outer runs is $11.63\%$ for `quantum_equivariant` versus $16.42\%$ for `quantum_separable`, though fold-level variance on $11$-patient test folds is noisy and not statistically tested.
+    \item \textbf{Absence of Significance vs.\ Formal Equivalence:} We emphasize that failing to reject the null hypothesis of zero difference ($p_{\text{DeLong}} \ge 0.116$) demonstrates that *no quantum advantage is detected in this cohort*; given the wide confidence intervals inherent to $N = 55$ patients (e.g., $\Delta\text{AUC} \in [-4.33\%, +3.30\%]$ vs.\ `classical_bilateral`), these results do not establish formal statistical equivalence within a narrow clinical margin. Moreover, paired bootstrap resampling on fixed out-of-fold predictions captures test-sample variability but does not capture upstream inner-split selection variance.
+\end{enumerate}
+
+\begin{table}[t!]
+\centering
+\caption{Paired Patient-Level Statistical Comparisons ($N = 55$ Patients) Between Proposed $\Pi_{LR}$-Equivariant Bilateral PQC ($L=2$) and Each Baseline (Proposed PQC Minus Baseline), Reporting Analytical DeLong Tests, 5,000-Iteration Paired Bootstrap CIs, and Exact McNemar Tests.}
+\label{tab:paired_tests}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Baseline Model} & \textbf{$\Delta\text{AUC}$} & \textbf{DeLong SE ($p_{\text{DeL}}$)} & \textbf{Boot 95\% CI ($p_{\text{boot}}$)} & \textbf{$(n_{10}, n_{01})$} & \textbf{$\Delta\text{Acc}$ ($p_{\text{McN}}$)} \\
+\midrule
+1.\ Additive Fourier Baseline & $-2.19\%$ & $1.39\%$ ($0.116$) & $[-5.57, \phantom{+}0.00]$ ($0.134$) & $(0, 3)$ & $-5.45\%$ ($0.250$) \\
+2.\ Unconstrained 512-Dim Ref & $-1.61\%$ & $1.26\%$ ($0.203$) & $[-4.65, +0.60]$ ($0.236$) & $(1, 3)$ & $-3.64\%$ ($0.625$) \\
+3.\ Classical 1D MLP & $-0.73\%$ & $1.28\%$ ($0.569$) & $[-3.57, +2.08]$ ($0.598$) & $(1, 3)$ & $-3.64\%$ ($0.625$) \\
+4.\ Joint-Spectrum RFF Surrogate & $-0.44\%$ & $1.35\%$ ($0.746$) & $[-3.57, +2.40]$ ($0.764$) & $(1, 3)$ & $-3.64\%$ ($0.625$) \\
+5.\ Classical Bilateral MLP & $-0.44\%$ & $1.80\%$ ($0.808$) & $[-4.33, +3.30]$ ($0.817$) & $(2, 3)$ & $-1.82\%$ ($1.000$) \\
+6.\ Standard 1D PQC ($L=2$) & $-0.29\%$ & $1.44\%$ ($0.840$) & $[-3.33, +2.85]$ ($0.849$) & $(2, 3)$ & $-1.82\%$ ($1.000$) \\
+7.\ Retrained Diagonal PQC & $-0.15\%$ & $1.74\%$ ($0.933$) & $[-3.81, +3.48]$ ($0.936$) & $(2, 2)$ & $\phantom{+}0.00\%$ ($1.000$) \\
+8.\ Bilateral PQC ($L=1$) & $+0.29\%$ & $1.29\%$ ($0.821$) & $[-2.45, +3.21]$ ($0.833$) & $(2, 3)$ & $-1.82\%$ ($1.000$) \\
+9.\ Separable Product PQC & $+0.29\%$ & $1.25\%$ ($0.814$) & $[-2.33, +3.22]$ ($0.829$) & $(2, 2)$ & $\phantom{+}0.00\%$ ($1.000$) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure*}[t!]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_confusion_matrices.pdf}
+\caption{Out-of-fold patient-level confusion matrices ($N = 55$: $36$ Malignant, $19$ Normal) across six key architectures. Pairwise differences correspond to $1$--$3$ patients out of $55$ (McNemar $p \ge 0.250$).}
+\label{fig:confusion_matrices}
+\end{figure*}
+
+\subsection{De-Confounding Post-Hoc Dephasing, Readout Normalization, and Diagonal Retraining}
+To understand why post-training $Z$-dephasing ($\mathcal{D}_Z$, which sets $\mathbf{c}_{XX} \to \mathbf{0}$ at inference time) degrades single-seed accuracy in `quantum_equivariant`, we examine the exact `BatchNorm1d(20) -> Linear(20, 2)` readout structure in Fig.~\ref{fig:roc_ablation}(c):
+\begin{enumerate}
+    \item \emph{Post-Training Inference-Only $Z$-Dephasing on `quantum_equivariant`:} Zeroing the four $\expect{X_i X_{i+4}}$ inputs at inference time replaces four active coordinates with $0.0$ before `BatchNorm1d(20)` (whose running mean and variance were calibrated on non-zero $\expect{X_i X_{i+4}}$ during training), shifting the standardized readout activations and reducing single-seed ROC-AUC by $2.58$ percentage points from $94.64\% \pm 1.40\%$ to $92.06\% \pm 1.60\%$ ($95.18\%$ OOF AUC).
+    \item \emph{Matched Readout-Level 4-Feature Zeroing on `classical_bilateral`:} When we apply the exact same pre-normalization perturbation to `classical_bilateral`---zeroing $4$ of the $20$ post-`SiLU` activations directly entering its final `BatchNorm1d(20) -> Linear(20, 2)` readout---single-seed ROC-AUC drops by $6.09$ percentage points from $95.32\% \pm 1.46\%$ to $89.23\% \pm 6.38\%$ ($94.15\%$ OOF AUC).
+    \item \emph{Retrained Diagonal-Only Bilateral PQC (`quantum_diagonal_retrained`):} When the bilateral PQC is trained from scratch with $\expect{X_i X_{i+4}} \equiv 0$ throughout both training and inference, it achieves $93.52\% \pm 2.58\%$ single-seed AUC and $95.76\%$ OOF ensemble AUC ($48/55$ patients), showing similar observed performance to the full 20-observable model ($95.61\%$ OOF AUC, $48/55$ patients; $\Delta\text{AUC} = -0.15\%$, DeLong $p = 0.933$, bootstrap $95\%$ CI: $[-3.81\%, +3.48\%]$).
+\end{enumerate}
+This confirms that the performance drop under inference-only dephasing is an out-of-distribution readout perturbation rather than evidence of essential quantum phase interference.
+
+\subsection{Joint-Bitstring Multinomial Finite-Shot Scaling With Separated Estimands}
+As noted in Section~\ref{sec:methodology}-C, our $20$ observables require **two measurement settings** per circuit evaluation: Setting~1 ($Z^{\otimes 8}$ basis) yields $256$-bitstring counts from which all $16$ diagonal observables ($\mathbf{z}_L, \mathbf{z}_R, \mathbf{c}_{ZZ}, \mathbf{r}_{ZZ}$) are estimated \emph{jointly from the same bitstrings} (preserving exact single-setting bitstring correlations between $\expect{Z_i}$ and $\expect{Z_i Z_{i+4}}$), while Setting~2 ($X^{\otimes 8}$ basis) estimates the $4$ correlators $\mathbf{c}_{XX}$. Thus, allocating $N_{\text{shots}}$ per measurement setting requires $2 N_{\text{shots}}$ total circuit executions per forward pass. Across $R = 20$ Monte Carlo repetitions over all $3$ seeds $\times$ $5$ outer folds, Fig.~\ref{fig:roc_ablation}(c) reports both the **Single-Seed Patient ROC-AUC** and the **3-Seed OOF Ensemble ROC-AUC** separately:
+\begin{itemize}
+    \item $N_{\text{shots}} = 64$/setting ($128$ total): Single-Seed AUC $= 88.67\% \pm 1.75\%$ (Acc $82.82\% \pm 1.68\%$) $\mid$ OOF Ensemble AUC $= 93.65\% \pm 1.36\%$ (Acc $88.64\% \pm 1.66\%$);
+    \item $N_{\text{shots}} = 256$/setting ($512$ total): Single-Seed AUC $= 92.57\% \pm 0.71\%$ (Acc $85.12\% \pm 1.12\%$) $\mid$ OOF Ensemble AUC $= 95.29\% \pm 0.59\%$ (Acc $88.82\% \pm 1.89\%$);
+    \item $N_{\text{shots}} = 1024$/setting ($2048$ total): Single-Seed AUC $= 93.98\% \pm 0.24\%$ (Acc $86.06\% \pm 0.86\%$) $\mid$ OOF Ensemble AUC $= 96.05\% \pm 0.28\%$ (Acc $87.45\% \pm 1.95\%$);
+    \item $N_{\text{shots}} = 4096$/setting ($8192$ total): Single-Seed AUC $= 94.51\% \pm 0.13\%$ (Acc $86.55\% \pm 0.64\%$) $\mid$ OOF Ensemble AUC $= 95.77\% \pm 0.16\%$ (Acc $87.36\% \pm 0.41\%$);
+    \item Analytic Statevector ($\infty$ shots): Single-Seed AUC $= 94.64\% \pm 1.40\%$ (Acc $86.06\% \pm 2.10\%$) $\mid$ OOF Ensemble AUC $= 95.61\%$ (Acc $87.27\%$).
+\end{itemize}
+
+\subsection{Per-Seed Patient-Level Quantum Observable Analysis}
+Because seeds $\{42, 142, 242\}$ train independent projection matrices $W_{\text{hemi}}, W_{\text{diff}}$ and circuit parameters $\bm{\omega}, \bm{\gamma}$, qubit $i$ in seed $42$ has no fixed gauge or sign correspondence to qubit $i$ in seed $142$ or $242$. Averaging observables across seeds mixes sign-inverted features. Table~\ref{tab:observables} and Fig.~\ref{fig:quantum_observables}(a)--(b) therefore report the out-of-fold patient-level ($N = 55$) quantum observables **separately for each seed** (with Bonferroni threshold $\alpha_{\text{Bonf}} = 0.05/5 = 0.01$ per seed), while Fig.~\ref{fig:clinical_asymmetry} visualizes the registered thermograms and the single-seed (Seed $242$) readout space:
+
+\begin{table}[t!]
+\centering
+\caption{Per-Seed Out-of-Fold Patient-Level Quantum Observable Analysis ($N = 55$ Patients: $36$ Malignant, $19$ Normal; Sample SD $\mathrm{ddof}=1$) for the $\Pi_{LR}$-Equivariant Bilateral PQC ($L = 2$), Reported Without Cross-Seed Averaging (\texttt{table3\_quantum\_observables\_patient\_level.csv}).}
+\label{tab:observables}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Seed} & \textbf{Patient-Level Observable} & \textbf{Normal ($N=19$)} & \textbf{Malignant ($N=36$)} & \textbf{Welch $t$} & \textbf{Raw $p_{\text{Welch}}$} & \textbf{$p_{\text{Bonf}}$} \\
+\midrule
+\multirow{5}{*}{Seed 42} & Entropy $S(\rho_L)$ (nats) & $0.3858 \pm 0.0991$ & $0.3871 \pm 0.0988$ & $+0.05$ & $0.963$ & $1.000$ \\
+ & Total Parity $\expect{Z_i Z_{i+4}}$ & $0.0792 \pm 0.0665$ & $0.1187 \pm 0.1072$ & $+1.68$ & $0.098$ & $0.492$ \\
+ & Product $\expect{Z_i}\expect{Z_{i+4}}$ & $0.0716 \pm 0.0572$ & $0.1032 \pm 0.0902$ & $+1.58$ & $0.120$ & $0.598$ \\
+ & Connected $\Cov_\psi(Z_i, Z_{i+4})$ & $0.0076 \pm 0.0111$ & $0.0155 \pm 0.0184$ & $+2.00$ & $0.050$ & $0.252$ \\
+ & $X$-Correlator $\expect{X_i X_{i+4}}$ & $0.0561 \pm 0.0252$ & $0.0408 \pm 0.0334$ & $-1.91$ & $0.063$ & $0.314$ \\
+\midrule
+\multirow{5}{*}{Seed 142} & Entropy $S(\rho_L)$ (nats) & $0.4148 \pm 0.1223$ & $0.4165 \pm 0.1361$ & $+0.05$ & $0.962$ & $1.000$ \\
+ & Total Parity $\expect{Z_i Z_{i+4}}$ & $0.0731 \pm 0.0576$ & $0.0850 \pm 0.0716$ & $+0.67$ & $0.508$ & $1.000$ \\
+ & Product $\expect{Z_i}\expect{Z_{i+4}}$ & $0.0655 \pm 0.0507$ & $0.0808 \pm 0.0663$ & $+0.96$ & $0.343$ & $1.000$ \\
+ & Connected $\Cov_\psi(Z_i, Z_{i+4})$ & $0.0076 \pm 0.0093$ & $0.0042 \pm 0.0088$ & $-1.34$ & $0.190$ & $0.951$ \\
+ & $X$-Correlator $\expect{X_i X_{i+4}}$ & $0.0648 \pm 0.0279$ & $0.0607 \pm 0.0424$ & $-0.43$ & $0.668$ & $1.000$ \\
+\midrule
+\multirow{5}{*}{Seed 242} & Entropy $S(\rho_L)$ (nats) & $0.3743 \pm 0.1009$ & $0.3884 \pm 0.1024$ & $+0.49$ & $0.626$ & $1.000$ \\
+ & Total Parity $\expect{Z_i Z_{i+4}}$ & $0.1279 \pm 0.0916$ & $0.0733 \pm 0.0570$ & $-2.37$ & $0.026$ & $0.129$ \\
+ & Product $\expect{Z_i}\expect{Z_{i+4}}$ & $0.1153 \pm 0.0808$ & $0.0690 \pm 0.0564$ & $-2.23$ & $0.034$ & $0.172$ \\
+ & Connected $\Cov_\psi(Z_i, Z_{i+4})$ & $0.0126 \pm 0.0146$ & $0.0043 \pm 0.0114$ & $-2.17$ & $0.038$ & $0.192$ \\
+ & $X$-Correlator $\expect{X_i X_{i+4}}$ & $0.0304 \pm 0.0137$ & $0.0420 \pm 0.0168$ & $+2.77$ & $0.008$ & $0.041$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure*}[t!]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_quantum_entanglement_analysis.pdf}
+\caption{Per-seed out-of-fold patient-level ($N = 55$) quantum state and observable analysis for the $\Pi_{LR}$-equivariant bilateral PQC ($L=2$). \textbf{(a)} Bipartite von Neumann entropy $S(\rho_L)$ across the 4-qubit hemithorax cut remains in a weakly entangled regime ($0.37$--$0.42$~nats vs.\ Page Haar average $S_{\text{Page}}(16,16) = 2.275$~nats) and does not separate classes in any seed ($p \ge 0.626$). \textbf{(b)} Per-seed decomposition of $\expect{Z_i Z_{i+4}}$ into its classical marginal product $\expect{Z_i}\expect{Z_{i+4}}$ ($87\%$--$91\%$ of total magnitude) and connected covariance $\Cov_\psi(Z_i, Z_{i+4})$, alongside $\expect{X_i X_{i+4}}$ for Seed 42 and Seed 242, illustrating how opposite learned correlator polarities ($t = +1.68$ vs.\ $t = -2.37$) cancel if averaged across seeds. \textbf{(c)} Quantum parameter gradient norm $\|\nabla_{\bm{\omega}}\mathcal{L}\|_2$ across $25$ training epochs ($[0.014, 0.385]$ for $L=2$ and $[0.012, 0.156]$ for $L=1$).}
+\label{fig:quantum_observables}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_clinical_asymmetry_and_observables.pdf}
+\caption{End-to-end radiometric midline registration and single-seed contralateral readout visualization. \textbf{(a, b)} Standardized Celsius thermograms for normal and malignant subjects showing Otsu torso registration, masked xiphoid fiducial region (patient-level offset $8.27 \pm 5.70$~px or $3.69\% \pm 2.54\%$ of crop width across $46/55$ patients), and reflection-standardized pooling windows $\mathbf{h}_L: \mathcal{F}(\tilde{T})_{0..2}$ and $\mathbf{h}_R: \mathcal{F}(\mathcal{R}_x \tilde{T})_{0..2}$. \textbf{(c)} Contralateral thermal asymmetry maps $|\tilde{T}(y,x) - \tilde{T}(y, W-1-x)|$. \textbf{(d)} Single-seed (Seed 242) out-of-fold patient-level ($N = 55$) distribution of $\expect{Z_i Z_{i+4}}$ and $\expect{X_i X_{i+4}}$.}
+\label{fig:clinical_asymmetry}
+\end{figure*}
+
+\begin{enumerate}
+    \item \textbf{Basis-Invariant Bipartite Entanglement Is Weak and Class-Insensitive in Every Seed:} Across all three seeds, the bipartite von Neumann entropy $S(\rho_L)$ remains between $0.374$ and $0.417$~nats---roughly $17\%$ of the Haar-random Page value $S_{\text{Page}}(16, 16) = \sum_{k=17}^{256} \frac{1}{k} - \frac{15}{32} \approx 2.2754$~nats~\cite{page1993average}---and shows zero separation between malignant and normal cohorts in any seed ($p = 0.963, 0.962, 0.626$). At $n = 8$ qubits, barren plateaus are not an active bottleneck, and the quantum parameter gradient norm $\|\nabla_{\bm{\omega}}\mathcal{L}\|_2$ converges smoothly from $0.385$ to $0.014$ over $25$ epochs for $L=2$ ($0.156$ to $0.012$ for $L=1$, Fig.~\ref{fig:quantum_observables}(c)).
+    \item \textbf{Classical Marginal Product Dominates Connected Covariance in Every Seed:} In every seed, $87\%$--$91\%$ of the two-body parity expectation $\expect{Z_i Z_{i+4}}$ originates from the product of single-qubit marginals $\expect{Z_i}\expect{Z_{i+4}}$, while only $9\%$--$13\%$ comes from connected covariance $\Cov_\psi(Z_i, Z_{i+4})$.
+    \item \textbf{Seed-Dependent Polarity Inversion of Learned Correlators:} In Seed 42, malignant patients exhibit higher mean $\expect{Z_i Z_{i+4}}$ ($t = +1.68, p = 0.098$) and lower $\expect{X_i X_{i+4}}$ ($t = -1.91, p = 0.063$). In Seed 242, the learned encoder/rotation orientation flips sign, so malignant patients exhibit \emph{lower} $\expect{Z_i Z_{i+4}}$ ($t = -2.37, p = 0.026, p_{\text{Bonf}} = 0.129$) and \emph{higher} $\expect{X_i X_{i+4}}$ ($t = +2.77, p = 0.008, p_{\text{Bonf}} = 0.041$). This confirms that the circuit's Pauli expectations act as seed-dependent latent features whose sign adapts to the downstream linear readout, rather than fixed physical biomarkers.
+\end{enumerate}
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\subsection{Why Classical Fourier Baselines Match or Outperform the 8-Qubit PQC}
+Both our additive multi-harmonic Fourier baseline ($97.81\%$ OOF AUC) and our joint-spectrum RFF surrogate ($96.05\%$ OOF AUC) match or slightly exceed the $\Pi_{LR}$-equivariant bilateral PQC ($95.61\%$ OOF AUC), despite all three models sharing the exact same upstream Stage-1 ResNet-18 features, the exact same $4,104$-parameter dual projection (`hemi_encoder` + `diff_encoder`), and the same `BatchNorm1d -> Linear` readout structure. Because all models are trained end-to-end through the non-convex `tanh` projection and batch normalization layers, the performance difference cannot be attributed to convex optimization. Instead, we hypothesize two complementary factors: (i) the $40$ trainable circuit parameters $(\bm{\omega}, \bm{\gamma})$ inside $U_{\text{intra}}^{(\ell)}$ and $U_{\text{contra}}^{(\ell)}$ couple all $20$ output observables simultaneously through unitary trigonometric constraints, whereas the explicit additive Fourier basis~\eqref{eq:additive_fourier} exposes fixed, orthogonal $1\text{st}$--$4\text{th}$ order harmonics directly to the linear readout without inter-feature unitary coupling; and (ii) on a small cohort of $N = 55$ patients, low-degree additive coordinate harmonics and pairwise contralateral differences ($\cos(\bm{\theta}_L - \bm{\theta}_R)$) capture the relevant bilateral thermal asymmetry without requiring higher-order $8$-qubit cross-coordinate products.
+
+\subsection{Methodological Takeaways for Medical QML Benchmarking}
+Our findings reinforce four essential benchmarking principles for quantum machine learning in medical imaging:
+\begin{enumerate}
+    \item \emph{Nested Patient-Level Validation and Machine-Verified Parameter Audits:} Preventing patient-identity leakage and outer-fold checkpoint peeking is essential, as is auditing the exact parameter hierarchy ($8.39\times 10^6$ trainable `layer4` parameters and $4,104$ classical projection parameters vs.\ $20$--$48$ quantum circuit parameters).
+    \item \emph{De-Quantized Additive and Joint-Spectrum Fourier Controls:} Any claim that multi-layer data reuploading improves medical image classification must be tested against both additive multi-harmonic baselines and joint-spectrum RFF surrogates~\cite{schreiber2023classical,sweke2025potential}.
+    \item \emph{Retrained Ablations Over Post-Hoc Zeroing:} Inference-only dephasing perturbs downstream batch/layer normalization statistics out of distribution; retraining the circuit with restricted observables (`quantum_diagonal_retrained`) is required to test intrinsic learning dependence.
+    \item \emph{Per-Seed Observable Reporting:} Because independent random seeds learn arbitrary gauge orientations in feature space, physical observable comparisons must be performed per seed rather than averaged across seeds.
+\end{enumerate}
+
+\subsection{Study Limitations}
+First, the dynamic-protocol radiometric DMR-IR archive contains $N = 55$ unique patients ($36$ malignant, $19$ normal). While every available calibrated temperature matrix ($1,107$ frames) is included, $55$ patients yields wide confidence intervals and a noisy $\sim 9$-patient inner validation split ($\sim 3$ normal patients per inner hold-out split). Second, architectural choices ($L=2$, $\pi/4$ angle scaling, $20$ observables) were refined across earlier iterations on this cohort, so mild cohort-level architectural adaptation cannot be ruled out despite strict nested hold-out checkpoint selection. Third, our $8$-qubit circuits ($256$ statevector amplitudes) are simulated classically and cannot demonstrate computational quantum speedup.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We have conducted a leakage-free, parameter-audited evaluation of a strictly $\Pi_{LR}$ reflection-equivariant bilateral data-reuploading PQC on the $55$-patient dynamic radiometric DMR-IR breast thermography cohort. Under nested patient-grouped hold-out validation within outer five-fold cross-validation, the $\Pi_{LR}$-equivariant bilateral PQC ($95.61\%$ OOF ROC-AUC, $48/55$ patients) shows no statistically significant advantage over classical bilateral MLPs ($96.05\%$ OOF AUC), separable product-state PQCs ($95.32\%$ OOF AUC), retrained diagonal-only PQCs ($95.76\%$ OOF AUC), or joint-spectrum random Fourier feature surrogates ($96.05\%$ OOF AUC), and trails an additive multi-harmonic Fourier baseline ($97.81\%$ OOF AUC, $51/55$ patients; DeLong $p = 0.116$). These negative empirical findings underscore the importance of rigorous classical Fourier surrogates, retrained observable controls, and nested patient-level validation in medical quantum machine learning.
+
+\section*{Compliance With Ethical Standards and Author Contributions}
+This study analyzes de-identified secondary public data from the DMR-IR database~\cite{silva2014new,silva2014dmrir}, collected under Institutional Review Board approval of the Antônio Pedro University Hospital Ethics Committee (CEP-HUAP/UFF, Plataforma Brasil). \textbf{Author Contributions:} R.~A.~Syah conceived the bilateral equivariant architecture, implemented the nested validation and radiometric preprocessing pipelines, and drafted the manuscript. H.~N.~B.~A.~Hamed and I.~A.~Kautsar supervised the experimental methodology, verified the statistical and parameter audits, and critically revised the manuscript. All authors approved the final version.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

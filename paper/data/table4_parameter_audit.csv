@@ -1,0 +1,13 @@
+Component_Or_Model,Encoder_Params,Quantum_Params,Readout_Params,Registered_Params,Trainable_Params,Unique_Params,Forward_Active_Params,NonTrainable_Buffers
+"ResNet-18 Frozen Trunk (conv1..layer3)",0,0,0,2782784,0,2782784,2782784,4495
+"ResNet-18 Stage-1 Trainable layer4",0,0,0,8393728,8393728,8393728,8393728,5125
+"Unconstrained 512-Dim Linear Reference",0,0,4098,4098,4098,4098,4098,2049
+"Classical Standard 1D MLP",4104,0,262,4366,4366,4366,4366,41
+"Classical Bilateral MLP",4104,0,502,4606,4606,4606,4606,41
+"Joint-Spectrum Random Fourier Surrogate (RFF)",4104,0,146,4250,4250,4250,4250,73
+"Additive Multi-Harmonic Fourier Baseline",4104,0,146,4250,4250,4250,4250,73
+"Standard 1D PQC (Unstructured)",4104,48,82,4234,4234,4234,4234,41
+"Bilateral PQC Separable (U_contra=I)",4104,24,82,4210,4210,4210,4210,41
+"Bilateral PQC Single-Upload (L=1)",4104,20,82,4206,4206,4206,4206,41
+"Bilateral PQC Diagonal-Only (Retrained)",4104,40,82,4226,4226,4226,4226,41
+"Bilateral Equivariant PQC (L=2, Full)",4104,40,82,4226,4226,4226,4226,41
