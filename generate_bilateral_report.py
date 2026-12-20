@@ -5,7 +5,7 @@ import argparse
 import json
 import os
 import sys
-from typing import List
+from typing import List, Tuple
 
 import matplotlib
 matplotlib.use('Agg')
@@ -20,6 +20,9 @@ from bilateral.trunk import CellFeatures, extract_all  # noqa: E402
 
 ARM_COLUMNS = ['arm', 'mean_auc', 'ci_low', 'ci_high', 'log_loss', 'brier', 'sensitivity',
                'specificity', 'fold_acc_sd', 'seed_auc_sd', 'nuisance_plus_arm_auc', 'label']
+COMPARISON_COLUMNS = ['a', 'b', 'delta', 'ci_low', 'ci_high', 'p', 'delong_delta_auc_pct',
+                      'delong_p']
+OUTPUTS = ('arm_table.csv', 'audit_table.csv', 'comparison_table.csv', 'asymmetry_maps.png')
 COLORBAR_LABEL = 'contribution to malignant score (per cell)'
 
 
@@ -45,13 +48,23 @@ def _load_json(out_dir: str, name: str) -> dict:
         return json.load(fp)
 
 
+def _load_results_and_audit(out_dir: str) -> Tuple[dict, dict]:
+    """results.json and audit.json, refusing an audit made for another run."""
+    results = _load_json(out_dir, 'results.json')
+    audit = _load_json(out_dir, 'audit.json')
+    if audit.get('config_hash') != results['config_hash']:
+        raise ValueError('audit.json (config_hash %s) does not match results.json '
+                         '(config_hash %s); re-run python run_bilateral.py audit'
+                         % (audit.get('config_hash'), results['config_hash']))
+    return results, audit
+
+
 def _interval(ci) -> list:
     return [ci[0], ci[1]] if ci else [None, None]
 
 
 def write_tables(out_dir: str) -> None:
-    results = _load_json(out_dir, 'results.json')
-    audit = _load_json(out_dir, 'audit.json')
+    results, audit = _load_results_and_audit(out_dir)
     rows = []
     for arm, a in results['arms'].items():
         sec = a['secondary']
@@ -72,6 +85,15 @@ def write_tables(out_dir: str) -> None:
         rows.append({'variable': name, 'auc': audit[key]['mean_auc'], 'ci_low': lo, 'ci_high': hi})
     pd.DataFrame(rows, columns=['variable', 'auc', 'ci_low', 'ci_high']).to_csv(
         os.path.join(out_dir, 'audit_table.csv'), index=False)
+    rows = []
+    for c in results['comparisons']:
+        diff, delong = c['paired_diff'], c['delong_repeat1']
+        lo, hi = _interval(diff['ci95'])
+        rows.append({'a': c['a'], 'b': c['b'], 'delta': diff['delta'], 'ci_low': lo, 'ci_high': hi,
+                     'p': diff['p'], 'delong_delta_auc_pct': delong['delong_delta_auc_pct'],
+                     'delong_p': delong['delong_p']})
+    pd.DataFrame(rows, columns=COMPARISON_COLUMNS).to_csv(
+        os.path.join(out_dir, 'comparison_table.csv'), index=False)
 
 
 def _pick(idx: List[int], score: np.ndarray, n_each: int) -> List[int]:
@@ -79,7 +101,7 @@ def _pick(idx: List[int], score: np.ndarray, n_each: int) -> List[int]:
 
 
 def write_asymmetry_maps(exams, feats, out_dir: str, n_each: int = 3) -> None:
-    results = _load_json(out_dir, 'results.json')
+    results, _ = _load_results_and_audit(out_dir)
     score = np.array(results['arms']['asym_full']['scores'][0][0], dtype=float)
     y = np.array(results['y'])
     correct = (score >= 0.5).astype(int) == y
@@ -144,8 +166,10 @@ def main(argv=None) -> int:
     feats = extract_all(exams, out_path=os.path.join(args.out, 'cell_features.pt'))
     write_tables(args.out)
     write_asymmetry_maps(exams, feats, args.out)
-    for name in ('arm_table.csv', 'audit_table.csv', 'asymmetry_maps.png'):
+    for name in OUTPUTS:
         print(os.path.join(args.out, name))
+    for note in _load_json(args.out, 'audit.json')['notes']:
+        print('note: %s' % note)
     return 0
 
 

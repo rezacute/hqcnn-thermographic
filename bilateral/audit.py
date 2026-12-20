@@ -13,9 +13,16 @@ from bilateral.readout import fit_readout
 
 COLUMNS = ['folder_number', 'mean_tissue_temp', 'tissue_spread', 'rewarming_rise',
            'background_min', 'frame_max', 'midline_position', 'had_static_frame']
-NUISANCE_MODEL_COLUMNS = [c for c in COLUMNS if c != 'folder_number']
+_MEASURED_COLUMNS = [c for c in COLUMNS if c != 'folder_number']
+# Inputs of the nuisance models, in design-matrix order: folder number enters as its value
+# (0 where unknown) plus a 0/1 flag for unknown.
+NUISANCE_MODEL_INPUTS = _MEASURED_COLUMNS + ['folder_number', 'folder_number_missing']
 NOT_SEPARABLE = 'not separable from acquisition effects on this cohort'
 SEPARABLE = 'separable from the nuisance-only model'
+NUISANCE_PLUS_ARM_NOTE = (
+    "nuisance_plus_arm_auc uses each arm's out-of-fold score as a feature for training rows as "
+    "well; those scores come from arm models fitted on other folds, so this AUC can be slightly "
+    "optimistic.")
 
 
 def _folder_number(case_id: str) -> float:
@@ -66,10 +73,18 @@ def _logit(p: np.ndarray) -> np.ndarray:
     return np.log(p / (1 - p))
 
 
+def _nuisance_design(table: pd.DataFrame) -> np.ndarray:
+    """Design matrix of the nuisance models, columns as in NUISANCE_MODEL_INPUTS."""
+    folder = table['folder_number'].to_numpy(dtype=float)
+    missing = np.isnan(folder)
+    return np.column_stack([table[_MEASURED_COLUMNS].to_numpy(dtype=float),
+                            np.where(missing, 0.0, folder), missing.astype(float)])
+
+
 def nuisance_scores(table: pd.DataFrame, y: np.ndarray, folds: List[list]) -> np.ndarray:
-    """Out-of-fold score of a readout on the nuisance columns only; shape [R,1,N]."""
+    """Out-of-fold score of a readout on the nuisance-model inputs only; shape [R,1,N]."""
     y = np.asarray(y)
-    X = table[NUISANCE_MODEL_COLUMNS].to_numpy(dtype=float)
+    X = _nuisance_design(table)
     out = np.zeros((len(folds), 1, len(y)))
     for r, repeat in enumerate(folds):
         for tr, te in repeat:
@@ -79,9 +94,9 @@ def nuisance_scores(table: pd.DataFrame, y: np.ndarray, folds: List[list]) -> np
 
 def nuisance_plus_arm_scores(table: pd.DataFrame, arm_scores: np.ndarray, y: np.ndarray,
                              folds: List[list]) -> np.ndarray:
-    """Nuisance columns plus the logit of the arm's out-of-fold score for the run; shape [R,S,N]."""
+    """Nuisance-model inputs plus the logit of the arm's out-of-fold score; shape [R,S,N]."""
     y = np.asarray(y)
-    X = table[NUISANCE_MODEL_COLUMNS].to_numpy(dtype=float)
+    X = _nuisance_design(table)
     R, S, N = arm_scores.shape
     out = np.zeros((R, S, N))
     for r in range(R):

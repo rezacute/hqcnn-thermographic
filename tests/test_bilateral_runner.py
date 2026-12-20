@@ -6,6 +6,7 @@ import pytest
 import torch
 
 import run_bilateral
+from bilateral.audit import NUISANCE_MODEL_INPUTS
 from bilateral.train_circuit import EPOCH_GRID
 from bilateral.trunk import CellFeatures, extract_all
 from bilateral_helpers import fake_exams, wide_range
@@ -199,6 +200,25 @@ def test_code_version_is_none_without_git(monkeypatch):
         raise FileNotFoundError('git')
     monkeypatch.setattr(run_bilateral.subprocess, 'run', no_git)
     assert run_bilateral._code_version() == {'commit': None, 'dirty': None}
+
+
+NUISANCE_PLUS_ARM_NOTE = (
+    "nuisance_plus_arm_auc uses each arm's out-of-fold score as a feature for training rows as "
+    "well; those scores come from arm models fitted on other folds, so this AUC can be slightly "
+    "optimistic.")
+
+
+def test_audit_json_names_its_run_model_inputs_and_caveat(tmp_path):
+    exams, feats, _, _ = _setup()
+    run_all(exams, feats, str(tmp_path), n_repeats=1, arms=['asym_full'], pretrained=False)
+    saved = json.load(open(tmp_path / 'results.json'))
+    os.remove(tmp_path / 'audit.json')
+    run_bilateral.run_audit(exams, feats, str(tmp_path), pretrained=False)
+    audit = json.load(open(tmp_path / 'audit.json'))
+    assert audit['config_hash'] == saved['config_hash']
+    assert audit['covered_arms'] == list(saved['arms']) == ['asym_full']
+    assert audit['nuisance_only']['inputs'] == NUISANCE_MODEL_INPUTS
+    assert audit['notes'] == [NUISANCE_PLUS_ARM_NOTE]
 
 
 def test_shard_argument_parsing():

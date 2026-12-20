@@ -387,11 +387,14 @@ def _write_audit(ctx: _Context, boot: np.ndarray, scores: Dict[str, np.ndarray])
                    'within_class_correlation': audit_mod.within_class_correlation(scores[a], table, ctx.y),
                    'label': audit_mod.separability_label(arm_ci, nuis_ci)}
     mask = _arm_scores(ctx, MASK_ARM)
-    out = {'single_variable_auc': audit_mod.single_variable_auc(table, ctx.y),
-           'nuisance_only': {'mean_auc': evaluate.mean_auc(nuis, ctx.y), 'ci95': list(nuis_ci)},
+    out = {'config_hash': ctx.hash, 'covered_arms': list(ctx.arms),
+           'single_variable_auc': audit_mod.single_variable_auc(table, ctx.y),
+           'nuisance_only': {'mean_auc': evaluate.mean_auc(nuis, ctx.y), 'ci95': list(nuis_ci),
+                             'inputs': list(audit_mod.NUISANCE_MODEL_INPUTS)},
            'arms': arms,
            'mask_only': {'mean_auc': evaluate.mean_auc(mask, ctx.y),
-                         'ci95': list(evaluate.mean_auc_ci(mask, ctx.y, boot))}}
+                         'ci95': list(evaluate.mean_auc_ci(mask, ctx.y, boot))},
+           'notes': [audit_mod.NUISANCE_PLUS_ARM_NOTE]}
     _write_json(os.path.join(ctx.out_dir, 'audit.json'), out)
 
 

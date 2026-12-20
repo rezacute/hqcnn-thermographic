@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 import torch
 
+import generate_bilateral_report
 from bilateral.trunk import CellFeatures, extract_all
 from bilateral_helpers import fake_exams
 from generate_bilateral_report import cell_score_map, write_asymmetry_maps, write_tables
@@ -18,6 +19,8 @@ def _load(path):
 
 ARM_COLUMNS = ['arm', 'mean_auc', 'ci_low', 'ci_high', 'log_loss', 'brier', 'sensitivity',
                'specificity', 'fold_acc_sd', 'seed_auc_sd', 'nuisance_plus_arm_auc', 'label']
+COMPARISON_COLUMNS = ['a', 'b', 'delta', 'ci_low', 'ci_high', 'p', 'delong_delta_auc_pct',
+                      'delong_p']
 
 
 @pytest.fixture(scope='module')
@@ -102,3 +105,57 @@ def test_write_tables_needs_audit_json(run_dir, tmp_path):
     (tmp_path / 'results.json').write_text((d / 'results.json').read_text())
     with pytest.raises(FileNotFoundError, match='audit.json'):
         write_tables(str(tmp_path))
+
+
+def test_report_refuses_an_audit_from_another_run(run_dir, tmp_path):
+    exams, feats, d = run_dir
+    (tmp_path / 'results.json').write_text((d / 'results.json').read_text())
+    audit = _load(d / 'audit.json')
+    audit['config_hash'] = '0123456789abcdef'
+    (tmp_path / 'audit.json').write_text(json.dumps(audit))
+    os.symlink(d / 'runs', tmp_path / 'runs')
+    with pytest.raises(ValueError, match='python run_bilateral.py audit'):
+        write_tables(str(tmp_path))
+    with pytest.raises(ValueError, match='python run_bilateral.py audit'):
+        write_asymmetry_maps(exams, feats, str(tmp_path))
+
+
+def test_comparison_table_has_one_row_per_comparison(run_dir):
+    _, _, d = run_dir
+    write_tables(str(d))
+    t = pd.read_csv(d / 'comparison_table.csv')
+    comparisons = _load(d / 'results.json')['comparisons']
+    assert list(t.columns) == COMPARISON_COLUMNS and len(t) == len(comparisons) == 7
+    for (_, row), c in zip(t.iterrows(), comparisons):
+        diff, delong = c['paired_diff'], c['delong_repeat1']
+        assert (row['a'], row['b']) == (c['a'], c['b'])
+        assert row['delta'] == pytest.approx(diff['delta'])
+        assert row['ci_low'] == pytest.approx(diff['ci95'][0])
+        assert row['ci_high'] == pytest.approx(diff['ci95'][1])
+        assert row['p'] == pytest.approx(diff['p'])
+        assert row['delong_delta_auc_pct'] == pytest.approx(delong['delong_delta_auc_pct'])
+        assert row['delong_p'] == pytest.approx(delong['delong_p'])
+
+
+def test_comparison_table_writes_null_as_an_empty_cell(run_dir, tmp_path):
+    _, _, d = run_dir
+    res = _load(d / 'results.json')
+    res['comparisons'][0]['delong_repeat1']['delong_p'] = None
+    (tmp_path / 'results.json').write_text(json.dumps(res))
+    (tmp_path / 'audit.json').write_text((d / 'audit.json').read_text())
+    write_tables(str(tmp_path))
+    first_row = (tmp_path / 'comparison_table.csv').read_text().splitlines()[1]
+    assert first_row.endswith(',') and first_row.split(',')[:2] == [res['comparisons'][0]['a'],
+                                                                    res['comparisons'][0]['b']]
+
+
+def test_cli_prints_every_output_and_the_audit_notes(run_dir, monkeypatch, capsys):
+    exams, feats, d = run_dir
+    monkeypatch.setattr(generate_bilateral_report, 'load_cache', lambda: exams)
+    monkeypatch.setattr(generate_bilateral_report, 'extract_all', lambda *args, **kwargs: feats)
+    assert generate_bilateral_report.main(['--out', str(d)]) == 0
+    out = capsys.readouterr().out
+    for name in ('arm_table.csv', 'audit_table.csv', 'comparison_table.csv', 'asymmetry_maps.png'):
+        assert os.path.join(str(d), name) in out
+    notes = _load(d / 'audit.json')['notes']
+    assert notes and all(note in out for note in notes)

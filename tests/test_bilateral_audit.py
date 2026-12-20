@@ -4,7 +4,7 @@ import os
 import numpy as np
 import pytest
 
-from bilateral.audit import (NUISANCE_MODEL_COLUMNS, nuisance_plus_arm_scores, nuisance_scores,
+from bilateral.audit import (NUISANCE_MODEL_INPUTS, nuisance_plus_arm_scores, nuisance_scores,
                              nuisance_table, separability_label, single_variable_auc,
                              within_class_correlation)
 from bilateral.data import CACHE_PATH, load_cache
@@ -83,4 +83,25 @@ def test_nuisance_scores_do_not_use_test_labels():
     y2 = y.copy(); y2[te] = 1 - y2[te]
     flipped = nuisance_scores(t, y2, folds)
     assert np.array_equal(base[0, 0, te], flipped[0, 0, te])
-    assert NUISANCE_MODEL_COLUMNS == [c for c in t.columns if c != 'folder_number']
+    assert NUISANCE_MODEL_INPUTS == [c for c in t.columns if c != 'folder_number'] + [
+        'folder_number', 'folder_number_missing']
+
+
+def test_nuisance_model_uses_the_folder_number():
+    exams = fake_exams(20, 20); y = np.array([e.malignant for e in exams])
+    for i, e in enumerate(exams):
+        e.case_id = str(200 + i) if e.malignant else str(100 + i - 20)
+    t = nuisance_table(exams); folds = repeated_folds(y, n_repeats=2)
+    assert sorted(t['folder_number']) == list(range(100, 120)) + list(range(200, 220))
+    assert mean_auc(nuisance_scores(t, y, folds), y) > 0.9
+
+
+def test_nuisance_scores_are_finite_when_folder_numbers_are_missing():
+    exams = fake_exams(20, 20); y = np.array([e.malignant for e in exams])
+    for i, e in enumerate(exams):
+        e.case_id = str(300 + i) if i % 3 == 0 else str(100 + i)
+    t = nuisance_table(exams); folds = repeated_folds(y, n_repeats=2)
+    assert t['folder_number'].isna().any() and t['folder_number'].notna().any()
+    assert np.isfinite(nuisance_scores(t, y, folds)).all()
+    arm = np.random.default_rng(0).random((2, 3, 40))
+    assert np.isfinite(nuisance_plus_arm_scores(t, arm, y, folds)).all()
