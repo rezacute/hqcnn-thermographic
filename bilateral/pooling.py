@@ -5,9 +5,11 @@ from typing import List
 
 import torch
 
+TOP_K = 3  # cells averaged per channel and frame; the runner hashes this value
 
-def pool_exam(cells: torch.Tensor, valid: torch.Tensor, top_k: int = 3) -> torch.Tensor:
-    """Mean over frames of the per-channel mean of the largest valid cells.
+
+def pool_exam(cells: torch.Tensor, valid: torch.Tensor, top_k: int = TOP_K) -> torch.Tensor:
+    """Mean over frames of the per-channel mean of the top_k largest valid cells.
 
     Frames without a valid cell are skipped. Raises ValueError if no frame has one.
     """

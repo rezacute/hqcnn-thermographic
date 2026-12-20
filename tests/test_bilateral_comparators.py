@@ -1,3 +1,4 @@
+import numpy as np
 import torch
 
 from bilateral.comparators import (
@@ -39,6 +40,21 @@ def test_fourier_sets():
     assert pair_fourier_full(aL, aR).shape == (500, 352) and pair_classical(aL, aR).shape == (500, 32)
     assert torch.equal(pair_fourier(aL, aR, 0), pair_fourier(aL, aR, 0))
     assert not torch.equal(pair_fourier(aL, aR, 0), pair_fourier(aL, aR, 1))
+
+def test_pair_fourier_shares_one_harmonic_draw_across_components():
+    fL, fR = _cells(); aL, aR = apply_reduction(fit_reduction(fL, fR), fL, fR)
+    full = pair_fourier_full(aL, aR); k = aL.shape[-1]; n_harm = len(harmonic_set())
+    for d in range(5):
+        out = pair_fourier(aL, aR, d)
+        used = {j: set() for j in range(k)}  # harmonics found per component, by matching columns
+        for c in range(out.shape[-1]):
+            match = [m for m in range(full.shape[-1]) if torch.equal(out[:, c], full[:, m])]
+            assert len(match) == 1
+            h, j = divmod(match[0], k)
+            used[j].add(h)
+        assert len(used[0]) == 4 and all(s == used[0] for s in used.values())
+        picks = np.random.default_rng(1000 + d).choice(n_harm, size=4, replace=False)
+        assert torch.equal(out, full[:, [h * k + j for h in picks for j in range(k)]])
 
 def test_harmonics_are_nonzero_and_pairwise_distinct():
     g = torch.Generator().manual_seed(1)

@@ -157,6 +157,50 @@ def test_config_hash_does_not_depend_on_thread_count(tmp_path):
     assert current_hash() == single
 
 
+def test_aggregation_rejects_a_job_file_with_other_test_patients(tmp_path):
+    exams, feats, _, _ = _setup()
+    first = run_all(exams, feats, str(tmp_path), n_repeats=1, arms=['asym_full'], pretrained=False)
+    path = tmp_path / 'runs' / first['config_hash'] / 'asym_full' / 'r0_f1_s0.npz'
+    with np.load(path) as z:
+        arrays = {k: z[k].copy() for k in z.files}
+    arrays['test_idx'][0] = next(i for i in range(len(exams)) if i not in arrays['test_idx'])
+    np.savez(path, **arrays)
+    with pytest.raises(RuntimeError, match='r0_f1_s0.npz') as info:
+        run_all(exams, feats, str(tmp_path), n_repeats=1, arms=['asym_full'], pretrained=False)
+    assert 'asym_full' in str(info.value) and 'inconsistent' in str(info.value)
+
+
+def test_aggregation_rejects_a_patient_scored_twice(tmp_path):
+    exams = fake_exams(5, 5)
+    feats = [CellFeatures(torch.zeros(2, 14, 7, 256), torch.zeros(2, 14, 7, 256),
+                          torch.ones(2, 14, 7, dtype=torch.bool)) for _ in exams]
+    ctx = run_bilateral._prepare(exams, feats, str(tmp_path), 1, ['asym_full'], EPOCH_GRID, False)
+    every = np.arange(len(exams))
+    ctx.folds = [[(every[5:], every[:6]), (every[:5], every[5:])]]  # patient 5 is in both test sets
+    for f, (_, te) in enumerate(ctx.folds[0]):
+        path = run_bilateral._job_path(ctx, ('asym_full', 0, f, 0))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        np.savez(path, scores=np.full(len(te), 0.5), test_idx=te, C=np.array(1.0))
+    with pytest.raises(RuntimeError, match='inconsistent') as info:
+        run_bilateral._arm_scores(ctx, 'asym_full')
+    assert 'asym_full' in str(info.value) and 'repeat 0' in str(info.value)
+
+
+def test_results_record_the_code_version_outside_the_settings(tmp_path):
+    exams, feats, _, _ = _setup()
+    run_all(exams, feats, str(tmp_path), n_repeats=1, arms=['asym_full'], pretrained=False)
+    saved = json.load(open(tmp_path / 'results.json'))
+    assert 'commit' in saved['code_version'] and saved['code_version']['dirty'] in (True, False, None)
+    assert 'code_version' not in saved['settings']
+
+
+def test_code_version_is_none_without_git(monkeypatch):
+    def no_git(*args, **kwargs):
+        raise FileNotFoundError('git')
+    monkeypatch.setattr(run_bilateral.subprocess, 'run', no_git)
+    assert run_bilateral._code_version() == {'commit': None, 'dirty': None}
+
+
 def test_shard_argument_parsing():
     assert parse_shard('2/8') == (2, 8)
     for bad in ('8/8', 'x', '-1/4'):

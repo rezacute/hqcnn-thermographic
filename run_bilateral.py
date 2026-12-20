@@ -43,6 +43,7 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -58,7 +59,7 @@ from bilateral.comparators import (Reduction, apply_reduction, asym_full, fit_re
                                    pair_classical, pair_fourier, pair_fourier_full, uni_full)
 from bilateral.data import build_cache, load_cache
 from bilateral.folds import repeated_folds
-from bilateral.pooling import pool_exams
+from bilateral.pooling import TOP_K, pool_exams
 from bilateral.readout import C_GRID, Readout, fit_readout
 from bilateral.train_circuit import EPOCH_GRID, LR, circuit_features, train_circuit
 from bilateral.trunk import CellFeatures, extract_all
@@ -79,7 +80,6 @@ COMPARISONS: List[Tuple[str, str]] = [
 ]
 MASK_ARM = 'mask_only'
 FOLD_SEED = 2026
-TOP_K = 3
 N_COMPONENTS = 8
 N_BOOT = 2000
 _FULL_ARMS = ('asym_full', 'uni_full')
@@ -304,18 +304,52 @@ def _compute(ctx: _Context, jobs: List[tuple]) -> Tuple[int, int]:
 
 
 def _arm_scores(ctx: _Context, arm: str) -> np.ndarray:
+    """Out-of-fold scores [R,S,N] from the job files, checked against this run's folds."""
     n_seed = 1 if arm == MASK_ARM else ARMS[arm]
     out = np.zeros((len(ctx.folds), n_seed, len(ctx.y)))
+    filled = np.zeros(out.shape, dtype=int)
     for r in range(len(ctx.folds)):
         for f in range(len(ctx.folds[r])):
+            expected = ctx.folds[r][f][1]
             for s in range(n_seed):
-                with np.load(_job_path(ctx, (arm, r, f, s))) as z:
-                    out[r, s, z['test_idx']] = z['scores']
+                path = _job_path(ctx, (arm, r, f, s))
+                with np.load(path) as z:
+                    test_idx, scores = z['test_idx'], z['scores']
+                if not (np.array_equal(test_idx, expected) and scores.shape == test_idx.shape):
+                    raise RuntimeError(
+                        '%s repeat %d fold %d seed %d: %s does not hold scores for this fold\'s '
+                        'test patients; the run directory %s may be inconsistent'
+                        % (arm, r, f, s, path, ctx.run_dir))
+                out[r, s, test_idx] = scores
+                filled[r, s, test_idx] += 1
+    for r in range(out.shape[0]):
+        for s in range(n_seed):
+            wrong = np.flatnonzero(filled[r, s] != 1)
+            if len(wrong):
+                raise RuntimeError(
+                    '%s repeat %d seed %d: patients %s were not scored exactly once by the job '
+                    'files in %s; the run directory may be inconsistent'
+                    % (arm, r, s, [ctx.ids[i] for i in wrong], os.path.join(ctx.run_dir, arm)))
     return out
 
 
 def _fold_lists(ctx: _Context) -> List[list]:
     return [[te.tolist() for _, te in repeat] for repeat in ctx.folds]
+
+
+def _code_version() -> dict:
+    """Git commit of this code and whether tracked files differ from it; None if git fails."""
+    here = os.path.dirname(os.path.abspath(__file__))
+
+    def git(*args) -> str:
+        return subprocess.run(('git',) + args, cwd=here, capture_output=True, text=True,
+                              timeout=30, check=True).stdout
+    try:
+        commit = git('rev-parse', 'HEAD').strip()
+        changes = git('status', '--porcelain', '--untracked-files=no').strip()
+    except (OSError, subprocess.SubprocessError):
+        return {'commit': None, 'dirty': None}
+    return {'commit': commit or None, 'dirty': bool(changes)}
 
 
 def _write_results(ctx: _Context, boot: np.ndarray) -> Tuple[dict, Dict[str, np.ndarray]]:
@@ -332,9 +366,9 @@ def _write_results(ctx: _Context, boot: np.ndarray) -> Tuple[dict, Dict[str, np.
                 'a': a, 'b': b,
                 'paired_diff': evaluate.paired_diff(scores[a], scores[b], ctx.y, boot),
                 'delong_repeat1': evaluate.delong_repeat1(scores[a], scores[b], ctx.y)})
-    results = {'config_hash': ctx.hash, 'settings': ctx.settings, 'patient_ids': ctx.ids,
-               'y': ctx.y.tolist(), 'folds': _fold_lists(ctx), 'arms': arms,
-               'comparisons': comparisons}
+    results = {'config_hash': ctx.hash, 'settings': ctx.settings, 'code_version': _code_version(),
+               'patient_ids': ctx.ids, 'y': ctx.y.tolist(), 'folds': _fold_lists(ctx),
+               'arms': arms, 'comparisons': comparisons}
     results = _clean(results)
     _write_json(os.path.join(ctx.out_dir, 'results.json'), results)
     return results, scores

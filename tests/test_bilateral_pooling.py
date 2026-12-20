@@ -1,7 +1,13 @@
+import inspect
+
 import pytest
 import torch
 
-from bilateral.pooling import pool_exam, pool_exams
+from bilateral.pooling import TOP_K, pool_exam, pool_exams
+
+
+def test_top_k_constant_is_the_pooling_default():
+    assert TOP_K == 3 and inspect.signature(pool_exam).parameters['top_k'].default == TOP_K
 
 
 def _grid(values, valid_flags):

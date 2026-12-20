@@ -86,9 +86,15 @@ def pair_fourier_full(aL: torch.Tensor, aR: torch.Tensor) -> torch.Tensor:
 
 
 def pair_fourier(aL: torch.Tensor, aR: torch.Tensor, draw: int) -> torch.Tensor:
-    """Per component, 4 harmonics drawn without replacement; depends only on `draw`."""
+    """4 harmonics drawn without replacement and shared by every component, like the frozen
+    circuit's one parameter set; depends only on `draw`.
+
+    Columns: for each drawn harmonic in draw order, all components, so the result is a
+    column subset of pair_fourier_full.
+    """
     k = aL.shape[-1]
-    rng = np.random.default_rng(1000 + draw)
-    picks = [rng.choice(44, size=4, replace=False) for _ in range(k)]
-    full = pair_fourier_full(aL, aR).reshape(*aL.shape[:-1], 44, k)
-    return torch.cat([full[..., picks[j], j] for j in range(k)], dim=-1)
+    n_harm = len(harmonic_set())
+    picks = np.random.default_rng(1000 + draw).choice(n_harm, size=4, replace=False)
+    full = pair_fourier_full(aL, aR).reshape(*aL.shape[:-1], n_harm, k)
+    chosen = full.index_select(-2, torch.as_tensor(picks, dtype=torch.long))
+    return chosen.reshape(*aL.shape[:-1], len(picks) * k)
