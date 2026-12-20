@@ -42,6 +42,13 @@ def write_fake_archive(root: Path) -> None:
             _write(case / sub / f'{pac}_ESTATICO.txt', _matrix(rng))
 
 
+def wide_range(shape, seed: int) -> torch.Tensor:
+    """Values spanning many orders of magnitude, so a float sum rounds differently when the
+    reduction is split across a different number of threads."""
+    gen = torch.Generator().manual_seed(seed)
+    return torch.randn(*shape, generator=gen) * torch.exp(4 * torch.randn(*shape, generator=gen))
+
+
 def fake_exams(n_mal: int, n_norm: int, T: int = 2, seed: int = 0) -> List[Exam]:
     rng = np.random.default_rng(seed)
     gen = torch.Generator().manual_seed(seed)

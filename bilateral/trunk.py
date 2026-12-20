@@ -1,6 +1,7 @@
 """Frozen ResNet-18 trunk giving side-pure features on a 14x7 grid per half."""
 from __future__ import annotations
 
+import hashlib
 import os
 from typing import List, NamedTuple, Optional, Tuple
 
@@ -64,10 +65,20 @@ def cell_features(frames: torch.Tensor, masks: torch.Tensor, trunk: nn.Module,
     return CellFeatures(fL.cpu(), fR.cpu(), valid.cpu())
 
 
+def _digest(t: torch.Tensor) -> str:
+    """Exact sha256 of a tensor's dtype, shape and contents; unlike a float sum it does not
+    depend on the torch thread count."""
+    t = t.detach().cpu().contiguous()
+    h = hashlib.sha256()
+    h.update(('%s %s ' % (t.dtype, tuple(t.shape))).encode('utf-8'))
+    h.update(t.numpy().tobytes())
+    return h.hexdigest()
+
+
 def _meta(exams, pretrained: bool, mask_only: bool) -> dict:
     """Settings and per-exam fingerprint that a saved feature file must match to be reused."""
-    prints = [(e.patient_id, int(e.frames.shape[0]), float(e.frames.double().sum()),
-               int(e.masks.sum())) for e in exams]
+    prints = [(e.patient_id, int(e.frames.shape[0]), _digest(e.frames), _digest(e.masks))
+              for e in exams]
     return {'pretrained': bool(pretrained), 'mask_only': bool(mask_only), 'exams': prints}
 
 
@@ -75,7 +86,11 @@ def extract_all(exams, out_path: Optional[str], pretrained: bool = True,
                 mask_only: bool = False) -> List[CellFeatures]:
     meta = _meta(exams, pretrained, mask_only)
     if out_path is not None and os.path.exists(out_path):
-        saved = torch.load(out_path)
+        try:
+            saved = torch.load(out_path)
+        except Exception:
+            print('%s could not be read; recomputing it' % out_path, flush=True)
+            saved = None
         if isinstance(saved, dict) and saved.get('meta') == meta and 'features' in saved:
             return [CellFeatures(*t) for t in saved['features']]
     trunk = build_trunk(pretrained)
@@ -89,5 +104,7 @@ def extract_all(exams, out_path: Optional[str], pretrained: bool = True,
         parent = os.path.dirname(out_path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        torch.save({'meta': meta, 'features': [tuple(cf) for cf in out]}, out_path)
+        tmp = '%s.tmp%d' % (out_path, os.getpid())  # same directory, so os.replace is atomic
+        torch.save({'meta': meta, 'features': [tuple(cf) for cf in out]}, tmp)
+        os.replace(tmp, out_path)
     return out

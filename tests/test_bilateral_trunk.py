@@ -1,9 +1,10 @@
 import os
 
+import pytest
 import torch
 
 from bilateral.trunk import build_trunk, cell_features, extract_all
-from bilateral_helpers import fake_exams
+from bilateral_helpers import fake_exams, wide_range
 
 
 def test_shapes_and_frozen():
@@ -98,3 +99,59 @@ def test_extract_all_loads_when_meta_matches(tmp_path):
     torch.save(saved, path)
     got = _seeded_extract(exams, path, pretrained=False)
     assert all(bool((cf.fL == 7.0).all()) for cf in got)
+
+
+def test_extract_all_reuses_file_saved_under_another_thread_count(tmp_path):
+    path = str(tmp_path / 'f.pt')
+    exams = fake_exams(1, 1, T=2)
+    for i, e in enumerate(exams):
+        e.frames = wide_range(e.frames.shape, seed=i)
+    n_threads = torch.get_num_threads()
+    try:
+        torch.set_num_threads(1)
+        _seeded_extract(exams, path, pretrained=False)
+    finally:
+        torch.set_num_threads(n_threads)
+    saved = torch.load(path)
+    saved['features'] = [(torch.full_like(f[0], 7.0), f[1], f[2]) for f in saved['features']]
+    torch.save(saved, path)
+    got = _seeded_extract(exams, path, pretrained=False)
+    assert all(bool((cf.fL == 7.0).all()) for cf in got)
+
+
+@pytest.mark.parametrize('damage', ['garbage', 'truncated'])
+def test_extract_all_recomputes_an_unreadable_file(tmp_path, capsys, damage):
+    path = tmp_path / 'f.pt'
+    exams = fake_exams(1, 1, T=2)
+    if damage == 'garbage':
+        path.write_bytes(b'not a torch file')
+    else:
+        _seeded_extract(exams, str(path), pretrained=False)
+        data = path.read_bytes()
+        path.write_bytes(data[:len(data) // 2])
+    got = _seeded_extract(exams, str(path), pretrained=False)
+    assert str(path) in capsys.readouterr().out
+    fresh = _seeded_extract(exams, None, pretrained=False)
+    for a, b in zip(got, fresh):
+        assert torch.equal(a.fL, b.fL) and torch.equal(a.fR, b.fR) and torch.equal(a.valid, b.valid)
+    saved = torch.load(str(path))
+    assert saved['meta']['pretrained'] is False and len(saved['features']) == 2
+    assert os.listdir(tmp_path) == ['f.pt']
+
+
+def test_extract_all_failed_write_leaves_existing_file_intact(tmp_path, monkeypatch):
+    path = str(tmp_path / 'f.pt')
+    exams = fake_exams(1, 1, T=2)
+    _seeded_extract(exams, path, pretrained=False)
+    with open(path, 'rb') as fp:
+        before = fp.read()
+
+    def killed_save(obj, f):
+        with open(f, 'wb') as fp:
+            fp.write(b'partial')
+        raise RuntimeError('writer killed')
+    monkeypatch.setattr(torch, 'save', killed_save)
+    with pytest.raises(RuntimeError, match='writer killed'):
+        _seeded_extract(exams, path, pretrained=False, mask_only=True)
+    with open(path, 'rb') as fp:
+        assert fp.read() == before

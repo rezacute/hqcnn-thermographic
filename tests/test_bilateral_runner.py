@@ -3,10 +3,12 @@ import os
 
 import numpy as np
 import pytest
+import torch
 
 import run_bilateral
+from bilateral.train_circuit import EPOCH_GRID
 from bilateral.trunk import CellFeatures, extract_all
-from bilateral_helpers import fake_exams
+from bilateral_helpers import fake_exams, wide_range
 from run_bilateral import (ARMS, COMPARISONS, FoldData, config_hash, parse_shard, run_all,
                            run_fold)
 
@@ -136,6 +138,23 @@ def test_json_files_are_strict(tmp_path):
     run_all(exams, feats, str(tmp_path), n_repeats=1, arms=CHEAP, pretrained=False)
     for name in ('results.json', 'audit.json'):
         assert _strict_load(tmp_path / name)
+
+
+def test_config_hash_does_not_depend_on_thread_count(tmp_path):
+    exams = fake_exams(10, 10)
+    shape = (2, 14, 7, 256)
+    feats = [CellFeatures(wide_range(shape, seed=2 * i), wide_range(shape, seed=2 * i + 1),
+                          torch.ones(2, 14, 7, dtype=torch.bool)) for i in range(len(exams))]
+
+    def current_hash():
+        return run_bilateral._prepare(exams, feats, str(tmp_path), 2, None, EPOCH_GRID, False).hash
+    n_threads = torch.get_num_threads()
+    try:
+        torch.set_num_threads(1)
+        single = current_hash()
+    finally:
+        torch.set_num_threads(n_threads)
+    assert current_hash() == single
 
 
 def test_shard_argument_parsing():

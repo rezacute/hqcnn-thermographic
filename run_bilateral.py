@@ -2,6 +2,40 @@
 
 Runs every arm over every repeat, fold and seed, saving each job so an
 interrupted run resumes, then aggregates results.json and audit.json.
+
+How to run the real experiment
+------------------------------
+Results are keyed by a hash of the settings and the inputs (patient ids, labels
+and the exact contents of the trunk features). Every job is saved under
+<out>/runs/<hash>/, computed once and then reused by every later call with the
+same hash. Changing a setting (for example --repeats) starts a new runs/<hash>/
+that reuses nothing, so use the same --repeats and --out in every step. The
+thread count is not part of the hash; trained-arm scores reproduce to float
+rounding (not bit for bit) across different thread counts.
+
+1. python run_bilateral.py cache
+   python run_bilateral.py features
+   Builds the exam cache and cell_features.pt once, so every later step and
+   every parallel shard loads them instead of building them.
+2. python run_bilateral.py arms --arms asym_full,uni_full,pair_classical,pair_fourier,pair_fourier_full,pair_circuit_frozen
+   python run_bilateral.py audit
+   Runs the quick arms unsharded. This also computes the mask-only control and
+   writes mask_only_features.pt once, before any shard starts, so shards never
+   write it concurrently. The audit then reports the confound check early.
+3. python run_bilateral.py arms --arms pair_circuit_trained --shard 0/10 --threads K
+   Times the trained arm under the real hash: 15 of its 150 jobs, which are
+   kept and reused (a timing run with other settings, such as --repeats 1, has
+   another hash, so its fits would be thrown away). Multiply the mean seconds
+   per job by 300 (the trained and no-entanglement jobs) and divide by the
+   number of parallel shards planned.
+4. For i = 0..N-1, in parallel:
+   python run_bilateral.py arms --arms pair_circuit_trained,pair_circuit_noent --shard i/N --threads K
+   with N x K not above the machine's core count. Each shard takes every N-th
+   job and skips jobs already on disk (such as those from step 3).
+5. python run_bilateral.py all
+   python generate_bilateral_report.py
+   `all` finds every job on disk and aggregates results.json and audit.json;
+   it computes nothing new. The report then writes the tables and maps.
 """
 from __future__ import annotations
 
@@ -172,12 +206,22 @@ class _Context:
     mask_feats: Optional[List[CellFeatures]] = None
 
 
+def _digest(t: torch.Tensor) -> str:
+    """Exact sha256 of a tensor's dtype, shape and contents; unlike a float sum it does not
+    depend on the torch thread count."""
+    t = t.detach().cpu().contiguous()
+    h = hashlib.sha256()
+    h.update(('%s %s ' % (t.dtype, tuple(t.shape))).encode('utf-8'))
+    h.update(t.numpy().tobytes())
+    return h.hexdigest()
+
+
 def _fingerprint(exams, feats) -> dict:
     return {
         'patient_ids': [e.patient_id for e in exams],
         'labels': [int(e.malignant) for e in exams],
-        'exams': [[int(e.frames.shape[0]), float(f.fL.double().sum()), float(f.fR.double().sum()),
-                   int(f.valid.sum())] for e, f in zip(exams, feats)],
+        'exams': [[int(e.frames.shape[0]), _digest(f.fL), _digest(f.fR), _digest(f.valid)]
+                  for e, f in zip(exams, feats)],
     }
 
 
@@ -370,7 +414,8 @@ def parse_shard(text: str) -> Tuple[int, int]:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('command', choices=['cache', 'features', 'arms', 'audit', 'all'])
     p.add_argument('--repeats', type=int, default=10)
     p.add_argument('--arms', default=None, help='comma-separated arm names (default: all)')
