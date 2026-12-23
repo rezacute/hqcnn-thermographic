@@ -93,6 +93,12 @@ def _decode(data: bytes) -> np.ndarray:
     o = struct.unpack('<i', cam[0x308:0x30C])[0]
     r2 = struct.unpack('<f', cam[0x30C:0x310])[0]
     r1, r2, b, f, emis, refl = (float(x) for x in (r1, r2, b, f, emis, refl))
+    for name, val in (('emissivity', emis), ('reflected temperature', refl),
+                      ('R1', r1), ('R2', r2), ('B', b), ('F', f)):
+        if not (np.isfinite(val) and val > 0):
+            raise ValueError('bad %s in camera info: %r' % (name, val))
+    if emis > 1:
+        raise ValueError('bad emissivity in camera info: %r' % emis)
 
     def planck(kelvin):
         return r1 / (r2 * (np.exp(b / kelvin) - f)) - o

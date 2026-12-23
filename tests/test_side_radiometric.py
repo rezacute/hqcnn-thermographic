@@ -23,6 +23,13 @@ def test_plain_or_truncated_jpeg_names_the_file(tmp_path):
     with pytest.raises(ValueError, match='IIR0003_anterior.jpg'): decode_flir_jpeg(cut)
 
 
+def test_bad_camera_values_name_the_file(tmp_path):
+    zero = str(tmp_path / 'IIR0004_anterior.jpg'); write_flir_jpeg(zero, fake_torso(), camera_info=bytes(0x320))
+    with pytest.raises(ValueError, match='IIR0004_anterior.jpg'): decode_flir_jpeg(zero)
+    hot = str(tmp_path / 'IIR0005_anterior.jpg'); write_flir_jpeg(hot, fake_torso(), emissivity=1.5)
+    with pytest.raises(ValueError, match='IIR0005_anterior.jpg.*emissivity'): decode_flir_jpeg(hot)
+
+
 @pytest.mark.skipif(not REAL, reason='dataset absent')
 def test_every_real_picture_decodes():
     files = glob.glob('dataset/breast-thermography/*/IIR*/*_anterior.jpg'); assert len(files) == 119
