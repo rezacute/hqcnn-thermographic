@@ -1,12 +1,12 @@
 # Design: which breast is affected, and the reframed paper
 
-Status: draft, awaiting owner approval. No model has been run and no image has been compared with a side label.
+Status: draft, awaiting owner approval. No image has been compared with a side label. Only the planted-warmth checks below have been run.
 
 ## Intent
 
 The 56-patient DMR-IR run showed that acquisition conditions predict the diagnosis (AUC 0.979) and that no image model adds to them. Asking "is this woman ill?" on that data cannot produce a credible positive result.
 
-This design changes the question to one the confounds cannot answer: **given a woman with one affected breast, which side is it?** Both breasts sit in the same picture, so room temperature, camera, scan date, age and body temperature are identical for both and cancel out. It is also the natural task for a left/right comparator.
+This design changes the question to one that shared acquisition conditions are far less able to answer: **given a woman with one affected breast, which side is it?** Both breasts sit in the same picture, so room temperature, camera, scan date, age and body temperature are the same for both. It is also the natural task for a left/right comparator.
 
 The second half reframes the paper around what each part of a hybrid quantum model contributes.
 
@@ -20,7 +20,7 @@ The second half reframes the paper around what each part of a hybrid quantum mod
 
 - Screening or diagnosis. The task assumes one breast is known to be affected.
 - Expecting or promising a quantum advantage.
-- The oblique views, DMR-IR patients, and any fine-tuning of the trunk.
+- The oblique views, DMR-IR patients, and any fine-tuning of the ImageNet network.
 
 ## Anti-goals (these would make it a failure even if it runs)
 
@@ -43,8 +43,9 @@ The second half reframes the paper around what each part of a hybrid quantum mod
 
 - **Real temperatures.** All 357 JPEGs embed the camera's raw 320×240 16-bit data. All decode, with identical settings (emissivity 0.95, 1 m, reflected and air temperature 20 °C). Median temperature per picture is 28.5–34.3 °C.
 - **Always answering "left" is right 55.6% of the time** on the 117, so accuracy against 50% is the wrong yardstick. AUC is used instead.
+- **Natural left-right difference** in mean breast temperature, measured without side labels: average 0.03 °C, spread (SD) 0.52 °C; 24% of women exceed 0.5 °C.
 - **Do not use the `train/`, `val/`, `test/` folders.** They label each woman by her left breast only: 34 women with a right-sided benign lesion are filed as "normal", and the 18 with right-sided carcinoma are missing. `breast-thermography-augmented` has the same fault.
-- **Left and right.** The article does not say whose left is meant. This design assumes the patient's left, which is on the right of an anterior picture. Trained models do not depend on this; only the `hot_side` rule does.
+- **Left and right.** The article does not say whose left is meant. This design assumes the patient's left, which is on the right of an anterior picture. The article gives no way to check. Trained models do not depend on this; the direction of the `hot_side` result does (see the outcome table).
 
 ### What published work suggests
 
@@ -57,7 +58,7 @@ So a modest effect is plausible for cancers and may be absent for benign lesions
 
 | Approach | For | Against |
 |---|---|---|
-| **A. Side prediction on this dataset (chosen)** | Shared confounds cancel; data and labels are on disk | 35 cancers; one site |
+| **A. Side prediction on this dataset (chosen)** | Both breasts share the same conditions; data and labels are on disk | 35 cancers; one site |
 | B. Diagnosis on the larger DMR-IR set, adjusted for date | More patients | The confound is already published and nearly determines the label |
 | C. A new matched cohort | Strongest evidence | Needs a clinical partner and years |
 
@@ -65,94 +66,110 @@ The owner chose A, with the reframed paper alongside it.
 
 ## Main test
 
-- **Main model:** `diff_full` (below). Fixed now.
-- **Score:** one out-of-fold number per woman; higher means "left affected".
-- **Endpoint:** AUC of that score for left-affected against right-affected women, averaged over repeats.
-- **Two co-primary groups**, both scored by the same models trained on all 117:
-  1. the 35 women with carcinoma;
-  2. all 117 women.
-- **p-value:** permutation test. Shuffle left/right labels among women within lesion type (carcinoma, benign), refit the whole pipeline, repeat 1,000 times. Two-sided: `min(1, 2·(1 + number of permuted AUCs ≥ observed)/1001)`, counting in the direction of the observed AUC. An AUC below 0.5 is never a success.
-- **Multiplicity:** Holm across the two groups at 0.05 overall.
-- **Interval:** 95% patient bootstrap, resampling women within lesion type and side.
+- **Main model:** `hot_side`, which learns nothing. Score = mean temperature of the left breast minus the right, in °C.
+- **Main group:** the 35 women with carcinoma.
+- **Endpoint:** AUC of that score for left-affected against right-affected women. 0.5 is chance.
+- **p-value:** two-sided permutation test, shuffling side labels among those 35 women 100,000 times. Threshold 0.05.
+- **Second step:** only if the main test passes, the same test on the 82 women with benign lesions, also at 0.05. Testing in this fixed order needs no further correction.
+- **Interval:** 95% bootstrap, resampling women within side.
+- All 117 together are reported without a test, because a pass there could come from the cancers alone.
 
-Why two groups: the owner first approved the 117-woman test alone. The published benign result makes that risky, and simulation shows why. Each row assumes a true accuracy for each lesion type. The simulation used rank tests on independent scores, so real power will be somewhat lower.
+**Why not the first draft's test.** The owner first approved a learned model on all 117 women. Before any side label was opened, artificial warm areas were planted on random sides of the real pictures in 35 randomly chosen women. The numbers are the average AUC in those 35 and the share of runs reaching p < 0.05:
 
-| True accuracy, cancer / benign | Cancer test alone | 117 test alone | Either, with Holm |
+| Planted warmth | `hot_side` | Learned, 4 regional temperatures | Learned, 256 network features (first draft) |
 |---|---|---|---|
-| 60% / 50% | 0.29 | 0.13 | 0.23 |
-| 65% / 50% | 0.58 | 0.22 | 0.49 |
-| 70% / 50% | 0.83 | 0.37 | 0.76 |
-| 70% / 60% | 0.84 | 0.93 | 0.93 |
-| 65% / 65% | 0.56 | 0.98 | 0.97 |
+| None | 0.51 / 4% | 0.47 / 2% | 0.49 / 4% |
+| Whole breast, 0.2 °C | 0.74 / 73% | 0.61 / 29% | not run |
+| Whole breast, 0.3 °C | 0.82 / 93% | 0.71 / 63% | 0.55 / 12% |
+| Whole breast, 0.5 °C | 0.91 / 100% | 0.87 / 97% | 0.63 / 30% |
+| Small spot, peak 1 °C | 0.65 / 33% | 0.53 / 11% | 0.50 / 4% |
+| Small spot, peak 2 °C | 0.77 / 84% | 0.64 / 35% | 0.57 / 11% |
+
+The whole-breast rows favour `hot_side`, because the planted area matches the measured one; the spot rows are the harder case. The published AUC range of 0.571–0.749 corresponds to a detection chance from roughly one in ten to about three in four. **A null result is a realistic outcome.**
 
 ### What each outcome will be called
 
-| Result | Claim |
+| Main result | Claim |
 |---|---|
-| Cancer group passes | Thermal images carry information about which breast has cancer that shared acquisition conditions cannot explain |
-| Only the 117 pass | The same claim for affected breasts in general, not for cancer |
-| Neither passes | No detectable side information at this sample size; reported as the result |
-| `mask_only` or `side_nuisance` has a 95% interval above 0.5 in the group that passed | The claim says "image", not "temperature pattern", and shape or positioning is named as a possible cause |
+| Passes, AUC above 0.5 | The breast with cancer tends to be the warmer one |
+| Passes, AUC below 0.5 | Temperature differs by side, but either cancer is on the cooler side or the label sides are reversed. Reported as unresolved, not as a success |
+| Does not pass | No detectable difference at this sample size |
+
+Two checks are always printed beside the claim:
+
+1. **Breast size and position.** The left-right temperature difference is adjusted for the `side_nuisance` variables, using a fit across all 117 women that never sees side labels, and retested. If the adjusted p is 0.05 or more, the claim adds "which may reflect breast size or position".
+2. **Shared conditions.** A shared condition can only imitate this result if two things hold: it predicts the side, and women have a consistent natural left-right offset for it to act on. That offset is close to zero here (0.03 °C). `shared_only` measures the first part, and its AUC and interval are stated. The wording is "not explained by the shared conditions we could measure", never "cannot be explained".
 
 ## Pipeline
 
 1. **Decode** the anterior picture to °C using its embedded constants.
-2. **Prepare.** Tissue mask by Otsu threshold with holes filled; midline halfway between the left and right torso edges; crop around the midline and resize to 224×224; standardise with one mean and one spread for the whole torso, so side differences survive. The DMR-IR function is not reused: its crop constants assume 480×640 pixels and it removes a sternal marker that these pictures do not have.
-3. **Label-blind quality check.** A contact sheet of all 117 with mask and midline, without diagnosis or side. Preparation may be corrected at this stage only. No woman is dropped for poor quality; if a picture cannot be prepared, work stops and the owner decides.
-4. **Trunk, tolerance and valid cells** as in the previous design: frozen ImageNet ResNet-18 to `layer3` on each half separately with the image-right half mirrored, 14×7 grid, 3×3 average pooling, and cells valid only where both sides are at least half tissue.
-5. **Orientation.** *L* is the patient's left breast and *R* the right.
-6. **Comparator** (below) gives features that **change sign when the breasts are swapped**.
-7. **Pooling** that keeps the sign flip: `top3(x) − top3(−x)` per feature, where `top3` is the existing mean of the three largest valid cells.
+2. **Prepare.** Tissue mask by Otsu threshold with holes filled; midline halfway between the left and right torso edges; crop around the midline and resize to 224×224. The DMR-IR function is not reused: its crop constants assume 480×640 pixels and it removes a sternal marker that these pictures do not have.
+3. **Breast region:** rows 70–180 of the crop, only where a pixel and its mirror are both tissue.
+4. **Label-blind quality check.** A contact sheet of all 117 with mask, midline and region, without diagnosis or side. Mask, midline and region may be corrected at this stage only. No woman is dropped for poor quality; if a picture cannot be prepared, work stops and the owner decides.
+5. **Regional temperatures.** Each breast is split into four regions (upper/lower × inner/outer). Each region's mean is taken relative to the whole-torso mean.
+6. **Orientation.** *L* is the patient's left breast and *R* the right, mirrored so regions line up.
+7. **Comparator** (below) gives features that **change sign when the breasts are swapped**.
 8. **Readout.** L2 logistic regression with no intercept and no class weights. Features are divided by their root-mean-square on training women and not centred. The penalty is chosen by inner 5-fold log loss over the existing grid.
 
-Because every step flips sign, swapping the breasts turns the probability *p* into exactly 1 − *p*. Anything identical for both breasts therefore cannot, by itself, favour a side. It can still change how strongly a real side difference counts, as with c·d below.
+Swapping the breasts therefore turns the probability *p* into exactly 1 − *p*, so a learned model has no built-in preference for a side.
 
-**Splits:** 5-fold × 10 repeats, stratified by lesion type and side. No averaging of scores across seeds, draws or repeats before computing a metric.
+**Splits for learned models:** 5-fold × 10 repeats, stratified by lesion type and side, trained on all 117 women. No averaging of scores across seeds, draws or repeats before computing a metric.
 
 ## Models
 
-| Model | Cell features | Trained circuit parameters |
-|---|---|---|
-| `diff_full` (main) | *L* − *R*, 256 channels | none |
-| `hot_side` | No learning: mean tissue temperature of left minus right over valid cells, in °C | none |
-| `odd_classical` | per component: d, c·d, d·\|d\|, c²·d | none |
-| `odd_circuit_trained` | circuit, 3 seeds | 12 |
-| `odd_circuit_noent` | circuit without coupling, 3 seeds | 8 |
-| `odd_circuit_frozen` | circuit at random parameters, 5 draws | none |
-| `odd_fourier` | 4 random sign-flipping harmonics shared by all components, 5 draws | none |
-| `odd_fourier_full` | all 36 sign-flipping harmonics per component | none |
+| Model | Input | Features | Trained circuit parameters |
+|---|---|---|---|
+| `hot_side` (main) | mean breast temperature | L − R, no learning | none |
+| `region_linear` | 4 regions | d | none |
+| `odd_classical` | 4 regions | d, c·d, d·\|d\|, c²·d | none |
+| `odd_circuit_trained` | 4 regions | circuit, 3 seeds | 12 |
+| `odd_circuit_noent` | 4 regions | circuit without coupling, 3 seeds | 8 |
+| `odd_circuit_frozen` | 4 regions | circuit at random parameters, 5 draws | none |
+| `odd_fourier` | 4 regions | 4 random sign-flipping harmonics shared by all regions, 5 draws | none |
+| `odd_fourier_full` | 4 regions | all 36 sign-flipping harmonics per region | none |
+| `diff_full` | frozen ResNet-18, 256 channels | L − R, pooled as `top3(x) − top3(−x)` | none |
 
-Here c and d are the scaled common part and difference of the 8 components from the previous design; the 8-direction basis is refitted on each training fold without labels.
+For each region, c is the common part (centred and scaled on training women) and d the difference (scaled by its root-mean-square, not centred). The circuit inputs are (c + d)/√2 and (c − d)/√2, as before.
 
-- **Circuit:** the same two-qubit circuit. Only the readout changes, to quantities that flip sign on exchange: (Z_L − Z_R)/2, (X_L − X_R)/2, (Y_L − Y_R)/2 and (Z_L X_R − X_L Z_R)/2. Training follows the previous procedure with an intercept-free linear layer and no class weights.
+- **Circuit:** the same two-qubit circuit, with the same parameters for every region. Only the readout changes, to quantities that flip sign on exchange: (Z_L − Z_R)/2, (X_L − X_R)/2, (Y_L − Y_R)/2 and (Z_L X_R − X_L Z_R)/2. Training follows the previous procedure without pooling, with an intercept-free linear layer and no class weights.
 - **Harmonics:** cos(mφ_L + nφ_R) − cos(nφ_L + mφ_R), and the same with sin, for m, n in −4…4, one per equivalence class, dropping those that vanish: 16 cos and 20 sin.
+- **`diff_full`** keeps the link to the earlier CNN pipeline. The planted test predicts it will be weak here.
 
 ### Controls
 
-- `mask_only`: `diff_full` on the tissue outline instead of temperatures.
-- `side_nuisance`: the same readout on left-minus-right tissue area, left-minus-right torso width at five heights, midline offset from the picture centre, and left-minus-right background temperature.
+- `side_nuisance`: left-minus-right tissue area, left-minus-right torso width at five heights, midline offset from the picture centre, and left-minus-right background temperature.
+- `shared_only`: ordinary logistic regression, with an intercept, predicting the side from age, weight, height, the listed temperature, torso mean temperature, background temperature and ID order.
 
 ## Secondary comparisons
 
-Fixed now, reported on both groups with paired bootstrap intervals, not corrected for multiplicity, and never used as the headline:
+Fixed now, with paired bootstrap intervals, not corrected for multiplicity, and never used as the headline:
 
-1. `diff_full` against `hot_side` and against `mask_only`.
+1. `region_linear` against `hot_side` and against `diff_full`.
 2. `odd_circuit_trained` against `odd_classical`, `odd_fourier_full`, `odd_circuit_noent` and `odd_circuit_frozen`.
 3. `odd_circuit_frozen` against `odd_fourier`.
 
-Two models are called **equivalent** only if the whole 95% interval of their AUC difference lies within ±0.05. Otherwise the wording is "no difference detected". The expectation is parity between the circuit and its classical matches.
+**Gate.** Comparisons 2 and 3 are judged on all 117 women, and only if `odd_classical` has a 95% interval above 0.5 there. If it does not, the models are all near chance and comparing them says nothing; the paper then says this task could not test the circuit.
+
+Two models are called **equivalent** only if the whole 95% interval of their AUC difference lies within ±0.05. Otherwise the wording is "no difference detected". With 117 women that may well be the outcome. The expectation is parity between the circuit and its classical matches.
 
 ## Locking the test
 
-1. Build and test everything on synthetic pictures with planted side differences.
+1. Build and test everything on synthetic pictures, and repeat the planted-warmth test with the finished code. It must detect 0.3 °C whole-breast warmth in at least 80% of runs, and give false alarms in no more than 7% of runs with nothing planted.
 2. Run the label-blind quality check and fix preparation.
-3. Commit code, settings and this document. That commit is the lock; its hash is written into the results.
-4. Only then may the runner join side labels to images. It refuses to run if the code differs from the lock commit.
-5. After the first real run, any change is reported as exploratory.
+3. Check the label file alone: 35, 82 and 117 women, with the side counts above.
+4. Rehearse the full run on the real pictures with shuffled sides.
+5. Commit and tag the lock. The lock file records hashes of the pictures, label file and network weights, and the package versions.
+6. The runner joins side labels to images only if the code matches the tag, no untracked Python files are present, and every hash matches. Each start is appended to a run log that is committed with the results.
 
-A public timestamp (pushing the lock commit) is the owner's decision.
+**After the lock:**
 
-**Already seen before the lock:** counts of labels by side and lesion type; 12 randomly chosen anterior pictures without their side; temperature ranges over all files. Older scripts in this repository default to this dataset with the faulty folders; whether they were ever run on it is not recorded.
+- A crash before any score is written does not count as a run.
+- A plain bug found after scores exist may be fixed, but both sets of results are reported.
+- Any other change is reported as exploratory.
+
+**Outside proof.** A local tag can be changed, so on its own it convinces nobody else. Pushing the tag to the public repository before the run gives an outside timestamp. This is recommended and needs the owner's approval.
+
+**Already seen before the lock:** counts of labels by side and lesion type; 12 randomly chosen anterior pictures without their side; temperature ranges and the spread of left-right differences without labels; the planted-warmth tests above. Older scripts in this repository default to this dataset with the faulty folders; whether they were ever run on it is not recorded.
 
 ## The reframed paper
 
@@ -162,7 +179,7 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 |---|---|---|
 | The common benchmark can be solved without reading the breast | 56-patient audit: acquisition variables 0.979, outline 0.851 | Gallo et al. already showed the scan-date confound on 236 patients; ours adds temperatures, outline and quantum models |
 | Matched controls show what each quantum component adds | Training +0.10 [0.06, 0.15]; entanglement +0.004 [−0.018, 0.025]; trained circuit against full Fourier +0.003 [−0.043, 0.050] | One cohort; not separable from acquisition effects; no equivalence margin was fixed beforehand |
-| A within-patient task removes shared confounds | This experiment, whatever it shows | 35 cancers, one site, not screening |
+| A within-patient task avoids confounds shared by both breasts | This experiment, whatever it shows | 35 cancers, one site, not screening |
 
 - The old headline numbers (95.61%, 97.22%, 97.81%) stay only as the starting point the audit explains, not as performance claims.
 - Before the component test is called new, a literature search must look for earlier matched-control protocols in quantum machine learning.
@@ -178,12 +195,12 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 
 ## Required invariants (to be tested)
 
-1. Swapping the two breasts of any input negates every feature and turns *p* into 1 − *p*, for every model and control.
-2. Adding the same temperature to the whole picture leaves every score unchanged.
-3. Nothing fitted on a training fold sees held-out women; the permutation test refits everything that uses labels.
-4. With labels shuffled on synthetic data, the test rejects at about its nominal rate; with a planted side difference it rejects reliably.
+1. Swapping the two breasts of any input negates every feature and turns *p* into 1 − *p*, for every model. `hot_side` changes sign.
+2. Adding the same temperature to the whole picture leaves every score unchanged, except `shared_only`.
+3. Nothing fitted on a training fold sees held-out women, and the size-and-position adjustment never sees side labels.
+4. The planted-warmth thresholds in the locking section are met.
 5. The circuit matches PennyLane, including the four new readouts.
-6. The runner refuses to join labels when the code is not at the lock commit.
+6. The runner refuses to join labels when the code, inputs or versions differ from the lock.
 
 ## Known limits
 
@@ -193,11 +210,11 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 
 ## Calls made by the designer (please check)
 
-1. **Two co-primary groups instead of the 117 alone.** This changes what was approved.
-2. `diff_full` is the main model; the circuit is secondary.
-3. Models train on benign and cancer cases together.
-4. Anterior pictures only.
-5. ±0.05 AUC as the equivalence margin; 1,000 permutations.
+1. **Main test changed** from a learned model on all 117 women to the warmer-breast rule on the 35 cancers.
+2. **Pushing the lock tag** to the public repository before the run (recommended).
+3. The circuit works on regional temperatures, not network features, and is judged only if the task proves learnable.
+4. Learned models train on benign and cancer cases together; anterior pictures only.
+5. ±0.05 AUC as the equivalence margin.
 6. Experiment before manuscript.
 
 ## Left to the builder
