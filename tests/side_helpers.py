@@ -15,11 +15,12 @@ SEG_DATA = 65000 - 8  # thermal bytes per APP1 segment (payload is at most 65,00
 
 def fake_torso(warm_left: float = 0.0, seed: int = 0, shift: int = 0) -> np.ndarray:
     t = np.full((240, 320), 22.0)
-    t[10:240, 60 + shift:260 + shift] = 33.0
+    lo, hi = max(60 + shift, 0), min(260 + shift, 320)
+    t[10:240, lo:hi] = 33.0
     t = t + np.random.default_rng(seed).normal(0.0, 0.05, t.shape)
     c = 160 + shift
     torso = np.zeros((240, 320), bool)
-    torso[10:240, 60 + shift:260 + shift] = True
+    torso[10:240, lo:hi] = True
     right = np.zeros((240, 320), bool)
     right[:, c + 1:] = True
     t[torso & right] += warm_left
