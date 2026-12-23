@@ -1,6 +1,6 @@
 # Design: which breast is affected, and the reframed paper
 
-Status: draft, awaiting owner approval. No image has been compared with a side label. Only the planted-warmth checks below have been run.
+Status: approved by the owner on 2026-12-23, including the changed main test and publishing the lock tag. No image has been compared with a side label. Only the planted-warmth checks below have been run.
 
 ## Intent
 
@@ -184,6 +184,7 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 - The old headline numbers (95.61%, 97.22%, 97.81%) stay only as the starting point the audit explains, not as performance claims.
 - Before the component test is called new, a literature search must look for earlier matched-control protocols in quantum machine learning.
 - Cohort corrections: 56 patients on disk (37 sick, 19 healthy); folder `241` was skipped; no folder `139` exists; healthy counts per split need correcting.
+- **Which manuscript:** `main` holds a newer, separate manuscript (nine variants, fine-tuned ResNet-18, multi-seed runs) that this branch has never seen. The old headline numbers above belong to this branch's version. The owner decides which one is reframed before the manuscript is planned.
 - **Order:** experiment first, then the manuscript. Nothing under `paper/` changes until the results exist, and the owner reviews the text.
 
 ## Constraints
