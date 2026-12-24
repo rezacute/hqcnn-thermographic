@@ -43,7 +43,7 @@ The second half reframes the paper around what each part of a hybrid quantum mod
 
 - **Real temperatures.** All 357 JPEGs embed the camera's raw 320×240 16-bit data. All decode, with identical settings (emissivity 0.95, 1 m, reflected and air temperature 20 °C). Median temperature per picture is 28.5–34.3 °C.
 - **Always answering "left" is right 55.6% of the time** on the 117, so accuracy against 50% is the wrong yardstick. AUC is used instead.
-- **Natural left-right difference** in mean breast temperature, measured without side labels: average 0.03 °C, spread (SD) 0.52 °C; 24% of women exceed 0.5 °C.
+- **Natural left-right difference** in mean breast temperature, measured without side labels: average 0.03 °C, spread (SD) 0.52 °C; 24% of women exceed 0.5 °C. These numbers were made with the earlier mask (see Pipeline, step 2); the run reports the offset again with the final outline.
 - **Do not use the `train/`, `val/`, `test/` folders.** They label each woman by her left breast only: 34 women with a right-sided benign lesion are filed as "normal", and the 18 with right-sided carcinoma are missing. `breast-thermography-augmented` has the same fault.
 - **Left and right.** The article does not say whose left is meant. This design assumes the patient's left, which is on the right of an anterior picture. The article gives no way to check. Trained models do not depend on this; the direction of the `hot_side` result does (see the outcome table).
 
@@ -74,7 +74,7 @@ The owner chose A, with the reframed paper alongside it.
 - **Interval:** 95% bootstrap, resampling women within side.
 - All 117 together are reported without a test, because a pass there could come from the cancers alone.
 
-**Why not the first draft's test.** The owner first approved a learned model on all 117 women. Before any side label was opened, artificial warm areas were planted on random sides of the real pictures in 35 randomly chosen women. The numbers are the average AUC in those 35 and the share of runs reaching p < 0.05:
+**Why not the first draft's test.** The owner first approved a learned model on all 117 women. Before any side label was opened, artificial warm areas were planted on random sides of the real pictures in 35 randomly chosen women. The numbers are the average AUC in those 35 and the share of runs reaching p < 0.05. **The table was made with the earlier mask** (Otsu threshold with holes filled), which was replaced on 2026-12-25; the acceptance check before the lock repeats the 0 and 0.3 °C whole-breast rows for `hot_side` with the final outline.
 
 | Planted warmth | `hot_side` | Learned, 4 regional temperatures | Learned, 256 network features (first draft) |
 |---|---|---|---|
@@ -100,7 +100,7 @@ If the benign step is run, its result is described with the same three outcomes,
 Two checks are always printed beside the claim:
 
 1. **Breast size and position.** The left-right temperature difference is adjusted for the `side_nuisance` variables, using a fit across all 117 women that never sees side labels, and retested. The plain claim needs the adjusted test to pass in the same direction: adjusted p below 0.05 and adjusted AUC above 0.5. If either fails, the claim adds "which may reflect breast size or position".
-2. **Shared conditions.** A shared condition can only imitate this result if two things hold: it predicts the side, and women have a consistent natural left-right offset for it to act on. That offset is close to zero here (0.03 °C). The natural offset is always stated. `shared_only` measures the first part, and its AUC and interval are stated. It is judged on all 117 women; its result for the 35 with cancer is description only. Only an interval wholly above 0.5 counts as evidence that shared conditions predict the side.
+2. **Shared conditions.** A shared condition can only imitate this result if two things hold: it predicts the side, and women have a consistent natural left-right offset for it to act on. That offset is close to zero here (0.03 °C with the earlier mask). The natural offset is always stated. `shared_only` measures the first part, and its AUC and interval are stated. It is judged on all 117 women; its result for the 35 with cancer is description only. Only an interval wholly above 0.5 counts as evidence that shared conditions predict the side.
    - If the interval is not wholly above 0.5, the wording is "not explained by the shared conditions we could measure", never "cannot be explained".
    - If it is wholly above 0.5, that phrase is not used, and the claim is followed by "shared conditions also predict the side in this cohort".
 
@@ -109,13 +109,21 @@ Two checks are always printed beside the claim:
 ## Pipeline
 
 1. **Decode** the anterior picture to °C using its embedded constants.
-2. **Prepare.** Tissue mask by Otsu threshold with holes filled; midline halfway between the left and right torso edges; crop around the midline and resize to 224×224. The DMR-IR function is not reused: its crop constants assume 480×640 pixels and it removes a sternal marker that these pictures do not have.
+2. **Prepare.** Body outline by a seeded watershed (`side/outline.py`, described below); midline halfway between the left and right torso edges; crop around the midline and resize to 224×224. The DMR-IR function is not reused: its crop constants assume 480×640 pixels and it removes a sternal marker that these pictures do not have.
 3. **Breast region:** rows 70–180 of the crop, only where a pixel and its mirror are both tissue.
-4. **Label-blind quality check.** A contact sheet of all 117 with mask, midline and region, without diagnosis or side. Mask, midline and region may be corrected at this stage only. No woman is dropped for poor quality; if a picture cannot be prepared, work stops and the owner decides.
+4. **Label-blind quality check.** A contact sheet of all 117 with mask, midline and region, without diagnosis or side. A listing names pictures with breast-region pixels no warmer than the estimated local wall plus 0.3 °C, because these may be wall inside the outline. Mask, midline and region may be corrected at this stage only. No woman is dropped for poor quality; if a picture cannot be prepared, work stops and the owner decides.
 5. **Regional temperatures.** Each breast is split into four regions (upper/lower × inner/outer). Each region's mean is taken relative to the whole-torso mean.
 6. **Orientation.** *L* is the patient's left breast and *R* the right, mirrored so regions line up.
 7. **Comparator** (below) gives features that **change sign when the breasts are swapped**.
 8. **Readout.** L2 logistic regression with no intercept and no class weights. Features are divided by their root-mean-square on training women and not centred. The penalty is chosen by inner 5-fold log loss over the existing grid.
+
+**The body outline.** The first label-blind check of the real pictures, on 2026-12-25, showed that the original rule (Otsu threshold with holes filled) cut away cool breast skin in about 20 women. The mirrored area is dropped too, so the cooler part of a breast went missing from the measurement. The rule was replaced at that stage, the only one where this design allows it.
+
+- **How it works.** The local wall temperature is a plane fitted to smooth, cool areas at the picture border. Areas that are certainly wall and certainly body are marked, and a watershed puts the line between them on the strongest temperature edge. An area that is warmer than the wall and parted from the body by soft shading only is given back to the body. It runs on the picture and on its mirror image, so flipping a picture flips the outline exactly.
+- **How it was chosen.** Three methods were drawn on all 117 pictures. Three judges who did not know which method was which looked at outline quality only, and all three chose this one. No left-right temperature difference was computed while choosing, and no side label was read.
+- **Stability.** Adding 2 °C to the whole picture changes no pixel. Warming one side by 0.3 °C let the Otsu outline grow on the warmed side by more than 100 pixels in 37 women. The new outline changes by at most 80 pixels in the rows of the breasts. In one woman (IIR0119) smooth cool skin at the picture edge was close to being taken for the wall. A guard now leaves out such an area when only soft shading parts it from warm skin. The guard changes no pixel in any of the 117 real outlines.
+- **When it fails.** Without a wall or a body it stops and names the woman. It never goes back to the Otsu outline. The two weaker rules it may use when little wall or little certain body is visible are written in the module.
+- **Known small flaws, left as they are.** IIR0070: a strip of the chair is inside. IIR0117: ECG leads, and a strip of cloth. IIR0035: a few pixels at the edge. No outline is edited by hand.
 
 Swapping the breasts therefore turns the probability *p* into exactly 1 − *p*, so a learned model has no built-in preference for a side.
 
@@ -177,7 +185,7 @@ Two models are called **equivalent** only if the whole 95% interval of their AUC
 ## Locking the test
 
 1. Build and test everything on synthetic pictures, and repeat the planted-warmth test with the finished code. It must detect 0.3 °C whole-breast warmth in at least 80% of runs, and give false alarms in no more than 7% of runs with nothing planted.
-2. Run the label-blind quality check and fix preparation. Background filled in as tissue and off-centre midlines are listed, looked at and decided here.
+2. Run the label-blind quality check and fix preparation. Possible wall inside the outline and off-centre midlines are listed, looked at and decided here.
 3. Check the label file alone: 35, 82 and 117 women, with the side counts above.
 4. Rehearse the full run on the real pictures with shuffled sides. Preparation rules do not change once the first rehearsal has been looked at.
 5. Commit and tag the lock. The lock file records hashes of the pictures, label file and network weights, and the package versions.
@@ -191,7 +199,7 @@ Two models are called **equivalent** only if the whole 95% interval of their AUC
 
 **Outside proof.** A local tag can be changed, so on its own it convinces nobody else. Pushing the tag to the public repository before the run gives an outside timestamp. The owner approved the first tag push on 2026-12-23, and the runner requires it: it refuses to run unless the tag is on the public repository. A tag for a later lock needs a new approval.
 
-**Already seen before the lock:** counts of labels by side and lesion type; 12 randomly chosen anterior pictures without their side; temperature ranges and the spread of left-right differences without labels; the planted-warmth tests above. The steps before the lock add to this: all 117 anterior pictures and their preparation listing, and the acceptance and rehearsal outputs on the real pictures. The rehearsal outputs show the spread of left-right differences separately for cancers and benign lesions; their sides are shuffled, so they do not show which side is affected. Older scripts in this repository default to this dataset with the faulty folders; whether they were ever run on it is not recorded.
+**Already seen before the lock:** counts of labels by side and lesion type; 12 randomly chosen anterior pictures without their side; temperature ranges and the spread of left-right differences without labels; the planted-warmth tests above; the outlines of three mask methods on all 117 pictures, and how they move when warmth is planted, without any left-right temperature difference. The steps before the lock add to this: all 117 anterior pictures and their preparation listing, and the acceptance and rehearsal outputs on the real pictures. The rehearsal outputs show the spread of left-right differences separately for cancers and benign lesions; their sides are shuffled, so they do not show which side is affected. Older scripts in this repository default to this dataset with the faulty folders; whether they were ever run on it is not recorded.
 
 ## The reframed paper
 
@@ -255,7 +263,7 @@ These came from the review of the finished code and from simulations on invented
 3. `region_linear` against `hot_side` and against `diff_full` is reported as 'interval only', without a verdict.
 4. The word "different", which the code uses when an interval excludes zero, is now defined and is descriptive only. The simulated reliability of the gated verdicts is stated.
 5. The list of what was seen before the lock includes the preparation listing and the acceptance and rehearsal outputs on real pictures, with the spread by lesion type.
-6. Filled-in background and off-centre midlines are listed and decided at the label-blind check, not dropped by an automatic rule.
+6. Possible wall inside the outline (at first: filled-in background) and off-centre midlines are listed and decided at the label-blind check, not dropped by an automatic rule.
 7. Preparation rules do not change once the first rehearsal has been looked at.
 8. A crash counts as a run once `results.json` was written.
 9. `shared_only` is described as class-weighted, which is what the code does.
@@ -264,3 +272,6 @@ These came from the review of the finished code and from simulations on invented
 12. `shared_only` is judged on all 117 women; its result for the 35 is description. If its interval is wholly above 0.5, "not explained by the shared conditions we could measure" is not used and the claim is followed by "shared conditions also predict the side in this cohort". The natural offset is always stated.
 13. The benign step runs only if the main test passes with an AUC above 0.5. Its result is described with the same three outcomes, as a second step, without the size-and-position adjustment.
 14. The outside-proof paragraph now says that the first tag push was approved on 2026-12-23 and that the runner requires it. A tag for a later lock needs a new approval.
+15. The body outline is no longer an Otsu threshold with holes filled, which cut cool breast skin in about 20 women. It is a seeded watershed that follows the temperature edges, chosen by three blind judges on outline quality only, plus a guard against taking smooth cool skin for the wall. The planted-warmth table and the natural left-right difference in this document were made with the earlier mask. Known small flaws stay: IIR0070, IIR0117 and IIR0035.
+16. `prepare` lists breast-region pixels no warmer than the estimated local wall plus 0.3 °C, instead of pixels that were tissue only because holes were filled. Inside the body the wall temperature is an estimate from the visible wall, so cool skin can be listed too.
+17. `results.json` stores the AUC and interval on which the shared conditions are judged, with the fixed sentence when the claim says that the breast with cancer tends to be the warmer one. `run` prints that sentence and the natural offset (mean and SD).

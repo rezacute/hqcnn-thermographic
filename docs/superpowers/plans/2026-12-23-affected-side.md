@@ -37,6 +37,7 @@
 | File | Responsibility |
 |---|---|
 | `side/radiometric.py` | One camera JPEG to °C |
+| `side/outline.py` | Body outline and local wall temperature (added in Task 11) |
 | `side/prepare.py` | Mask, midline, crop, breast region, contact sheets |
 | `side/measure.py` | All per-woman numbers; no labels |
 | `side/main_test.py` | The main test, its two checks and the claim wording |
@@ -160,7 +161,7 @@ def test_contact_sheet_never_shows_a_diagnosis(tmp_path):
 
 - [ ] **Step 3: Implement `side/prepare.py`**
 
-- Mask: `temp > threshold_otsu(temp)`, then `binary_fill_holes`.
+- Mask: `temp > threshold_otsu(temp)`, then `binary_fill_holes`. (Replaced in Task 11 on 2026-12-25 by the outline in `side/outline.py`; see the design, pipeline step 2.)
 - Midline: columns whose mask mean over rows 60–219 exceeds 0.5; `mid_x = (first + last + 1) / 2`. Fewer than 100 such columns, or a half-width `h = min(mid_x, 320 − mid_x, 140)` below 80, raises `ValueError` with the woman's ID.
 - Crop rows 10–239 and `mid_x ± h`; resize temperature bilinearly to 224×224, and the mask the same way, keeping values above 0.5.
 - `background`: mean of non-mask pixels on each side of `mid_x` in the original picture. If either side has fewer than 50, both values are the mean over all non-mask pixels.
@@ -631,7 +632,7 @@ def test_a_crash_is_logged(monkeypatch, tmp_path):
 
 **Files:**
 - Create (generated): `side/lock.json`
-- Possibly modify: the preparation rules in `side/prepare.py`, with their tests
+- Possibly modify: the preparation rules in `side/outline.py` and `side/prepare.py`, with their tests
 
 - [ ] **Step 1: Prepare and inspect**
 
@@ -640,14 +641,16 @@ Expected: `prepared 117 pictures`, `failed: none`; 10 contact sheets. If any pic
 
 `prepare` uses no labels. It prints one line per woman and saves the same to `outputs/side_v1/private/picture_check.json`:
 
-- `filled`: pixels in the breast region, either side, that count as tissue only because holes are filled (background enclosed by an arm, for example);
+- `wall`: pixels in the breast region, either side, that are no warmer than the estimated local wall plus 0.3 °C. They may be wall inside the outline (enclosed by an arm, for example), or very cool skin;
 - `midline`: its column in the 320-wide picture, where 160 is the centre;
 - `width`: first to last torso column;
 - `edge`: whether the torso touches the picture edge.
 
-Below that it lists the pictures to look at, with the reason: any filled pixel, edge contact, or a midline or width more than 3 median absolute deviations from the cohort median. Then it lists every picture that failed, not only the first. The listing changes no picture.
+Below that it lists the pictures to look at, with the reason: any such wall pixel, edge contact, or a midline or width more than 3 median absolute deviations from the cohort median. Then it lists every picture that failed, not only the first. The listing changes no picture.
 
-Look at every sheet, and at the listed women with extra care. List each woman whose midline is visibly off the breastbone, whose mask misses part of a breast, or whose region includes background. Included background and off-centre midlines are decided here, and only here: either keep the rule or change it. Dropping cool pixels automatically could remove a genuinely cooler breast. Fix by changing the general rule, never one woman's numbers, and repeat. If a picture cannot be prepared, stop and ask the owner. Give the owner the sheet paths, the list and each decision with its reason.
+The first check, on 2026-12-25, found that the Otsu mask cut cool breast skin in about 20 women. The outline was replaced (`side/outline.py`), so this step is repeated from the start with the new rule. Three small flaws are known and stay: IIR0070 (chair strip), IIR0117 (ECG leads and cloth), IIR0035 (edge pixels).
+
+Look at every sheet, and at the listed women with extra care. List each woman whose midline is visibly off the breastbone, whose mask misses part of a breast, or whose region includes wall. Included wall and off-centre midlines are decided here, and only here: either keep the rule or change it. Dropping cool pixels automatically could remove a genuinely cooler breast. Fix by changing the general rule, never one woman's numbers, and repeat. If a picture cannot be prepared, stop and ask the owner. Give the owner the sheet paths, the list and each decision with its reason.
 
 - [ ] **Step 2: Acceptance** — `python run_side.py acceptance`. Expected: `detected_at_0_3` at least 0.80, `false_alarms` at most 0.07, `passed: true`. If not, the command prints `acceptance failed: do not lock; stop and report to the owner` and exits with an error.
 
@@ -676,7 +679,7 @@ Expected: all tests pass, and `verify` prints `the lock holds` with the tag and 
 
 ### Task 12: The one real run
 
-- [ ] **Step 1: Run** — `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python run_side.py run`. Expected: lock verified, `outputs/side_v1/run_1/` written, log shows `start` then `scored`, and the claim is printed with its two checks.
+- [ ] **Step 1: Run** — `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python run_side.py run`. Expected: lock verified, `outputs/side_v1/run_1/` written, log shows `start` then `scored`, and the claim is printed with its two checks, the shared-conditions sentence (after a "warmer" claim only) and the natural offset.
 
 If it crashes, read the last line of `outputs/side_v1/run_log.jsonl`:
 
