@@ -250,6 +250,23 @@ def test_prepare_shows_every_failing_picture(monkeypatch, tmp_path, capsys):
     listed = text.partition('failed:')[2]
     assert {w for w in women if w in listed} == failing
     assert 'Benign' not in text and 'Malignant' not in text
+    assert text.rstrip().splitlines()[-1] == 'stop here and ask the owner'
+
+
+@pytest.mark.parametrize('passed', [True, False])
+def test_acceptance_stops_the_work_when_it_does_not_pass(monkeypatch, tmp_path, capsys, passed):
+    res = {'detected_at_0_3': 0.9 if passed else 0.5, 'false_alarms': 0.04, 'passed': passed}
+    monkeypatch.setattr('run_side.prepare_pictures', lambda *a, **k: [])
+    monkeypatch.setattr('run_side.acceptance', lambda items: res)
+    message = 'acceptance failed: do not lock; stop and report to the owner'
+    if passed:
+        main(['acceptance', '--out', str(tmp_path / 'out')])
+    else:
+        with pytest.raises(SystemExit) as e: main(['acceptance', '--out', str(tmp_path / 'out')])
+        assert e.value.code == 1
+    text = capsys.readouterr().out
+    assert (text.rstrip().splitlines()[-1] == message) is (not passed) and '"detected_at_0_3"' in text
+    assert json.loads((tmp_path / 'out' / 'private' / 'acceptance.json').read_text()) == res   # saved either way
 
 
 def test_lock_command_writes_the_lock_and_prints_git_commands(monkeypatch, tmp_path, capsys):
@@ -267,7 +284,9 @@ def test_lock_command_writes_the_lock_and_prints_git_commands(monkeypatch, tmp_p
     tag = lock_module.LOCK_TAG
     assert [s for s in steps if 'push' in s] == [f'git push origin {tag}']   # the tag alone, never the branch
     assert [s.split(' -m "')[0] for s in steps] == [
-        'git add side/ run_side.py', 'git commit', 'python -m pytest tests -q', f'git tag -a {tag}',
+        'git add side/ run_side.py', 'git commit',
+        'OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python -m pytest tests -q',
+        "git log --oneline HEAD -- '*asymmetry_maps.png'", '(expected: no output)', f'git tag -a {tag}',
         f'git push origin {tag}', 'python run_side.py verify']
 
 
@@ -498,6 +517,17 @@ def test_rehearse_never_touches_the_label_readers(monkeypatch, tmp_path):
     saved = np.load(tmp_path / 'private' / 'rehearsal_3_scores.npz')
     assert np.array_equal(saved['y'], shuffled_sides(data.carcinoma, 3))
     assert not (tmp_path / 'run_log.jsonl').exists() and not (tmp_path / 'run_1').exists()
+
+
+@pytest.mark.parametrize('left_over', ['rehearsal_3', 'rehearsal_3_scores.npz'])
+def test_rehearse_finds_earlier_output_before_measuring(monkeypatch, tmp_path, left_over):
+    for name in ('read_cohort', 'list_pictures', 'measure_pictures', 'run_pipeline'):
+        monkeypatch.setattr(run_side, name, boom)
+    old = tmp_path / 'private' / left_over; old.mkdir(parents=True)
+    with pytest.raises(SystemExit) as e: main(['rehearse', '--seed', '3', '--out', str(tmp_path)])
+    message = str(e.value.code)
+    assert os.path.realpath(old) in message and 'delete' in message and 'another seed' in message
+    assert [p.name for p in (tmp_path / 'private').iterdir()] == [left_over]
 
 
 def small_trunk(pretrained=True):

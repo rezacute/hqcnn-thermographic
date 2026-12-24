@@ -19,8 +19,14 @@ GIT_TIMEOUT = 60
 _TOKEN = object()
 
 
+WAY_OUT = 'See the re-lock order at the top of run_side.py; never move a published tag'
+
+
 class LockError(Exception):
-    """The lock does not hold; the message lists every problem."""
+    """The lock does not hold; the message lists every problem and ends with what to do."""
+
+    def __init__(self, message: str):
+        super().__init__(f'{message}\n{WAY_OUT}')
 
 
 class VerifiedLock:

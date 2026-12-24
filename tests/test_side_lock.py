@@ -236,3 +236,12 @@ def test_tracebacks_are_the_same_when_the_cells_are_swapped(tmp_path, a, b):
     ta = _tb(read_cohort, make_xlsx(tmp_path, edit={('IIR0007', 'Left'): a[0], ('IIR0007', 'Right'): a[1]}))
     tb = _tb(read_cohort, make_xlsx(tmp_path, edit={('IIR0007', 'Left'): b[0], ('IIR0007', 'Right'): b[1]}))
     assert ta == tb
+
+
+def test_every_lock_error_ends_with_the_way_out(locked_repo):
+    way_out = 'See the re-lock order at the top of run_side.py; never move a published tag'
+    with open(locked_repo.args['weights'], 'ab') as f:
+        f.write(b'x')
+    with pytest.raises(LockError, match='weights file differs') as e: verify_lock(**locked_repo.args)
+    assert str(e.value).splitlines()[-1] == way_out
+    assert str(LockError('any other reason')) == 'any other reason\n' + way_out

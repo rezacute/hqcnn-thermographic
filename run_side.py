@@ -5,21 +5,23 @@ Run these from the repository root, in this order. Stop at the first step that f
 Before the lock (no command here shows which side any woman is affected on):
 
  1. python run_side.py prepare       prepare and measure every picture; list the pictures to look at
-                                     and every picture that fails (outputs/side_v1/private/picture_check.json)
+                                     and every picture that fails (outputs/side_v1/private/picture_check.json);
+                                     if any picture fails, stop there and ask the owner
  2. python run_side.py qc            contact sheets in outputs/side_v1/qc/ for a visual check
- 3. python run_side.py acceptance    planted-warmth check of the main test (no labels)
+ 3. python run_side.py acceptance    planted-warmth check of the main test (no labels);
+                                     if it fails, do not lock: stop and report to the owner
  4. python run_side.py check-labels  the four label counts only
  5. python run_side.py rehearse --seed 1
     python run_side.py rehearse --seed 2
                                      full pipeline with shuffled sides, into
-                                     outputs/side_v1/private/rehearsal_<seed>/
+                                     outputs/side_v1/private/rehearsal_<seed>/, which must not exist yet
                                      Preparation rules do not change once a rehearsal has been looked at.
 
 The lock:
 
- 6. python run_side.py lock          write side/lock.json and print steps 7, 8, 10, 11 and 12
+ 6. python run_side.py lock          write side/lock.json and print steps 7 to 12
  7. git add side/ run_side.py && git commit
- 8. python -m pytest tests -q
+ 8. OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python -m pytest tests -q
  9. git log --oneline HEAD -- '*asymmetry_maps.png'     must print nothing: the tag publishes this history
 10. git tag -a affected-side-lock
 11. git push origin affected-side-lock                  the tag only; the branch is not pushed
@@ -27,7 +29,8 @@ The lock:
 
 The one real run:
 
-13. python run_side.py run           verifies the lock, then writes aggregate results to
+13. OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python run_side.py run
+                                     verifies the lock, then writes aggregate results to
                                      outputs/side_v1/run_<n>/ and a line per event to
                                      outputs/side_v1/run_log.jsonl, always in that folder
 14. git status --short -uall outputs/side_v1            must list only the run log and the run folder's
@@ -38,12 +41,14 @@ If the run crashes, read the last line of the run log:
 
 - "results_written": true counts as a run. Keep its folder; if a fix and another run follow, report both.
 - "results_written": false: no score was written, so it does not count as a run; report the crash.
-- only a "start" line (the process was killed): apply the same rule to results.json in the newest run folder.
+- only a "start" line (the process was killed): apply the same rule to results.json in the newest run
+  folder; if that folder already belongs to an earlier log line, the killed run wrote nothing.
 
 A fix after the lock always needs a new lock under a new tag name, in this order: fix; change LOCK_TAG
 in side/lock.py (affected-side-lock-2); python run_side.py lock; commit, with any changed tests; run the
-tests; tag the new name; push that tag; python run_side.py verify; python run_side.py run. LOCK_TAG is
-part of the locked code, so changing it after tagging does not work. A published tag is never moved.
+tests and the history check (steps 8 and 9); tag the new name; tell the owner and get approval before
+pushing the new tag and running again; push that tag; python run_side.py verify; run (step 13). LOCK_TAG
+is part of the locked code, so changing it after tagging does not work. A published tag is never moved.
 
 Every command decodes and prepares from the pictures; nothing is cached between commands.
 Reading the label spreadsheet needs ``openpyxl``, which ``requirements.txt`` does not list.
@@ -413,6 +418,7 @@ def cmd_prepare(args) -> None:
     print(f'prepared {good} pictures')
     print('\n'.join(['failed:', *(f'  {why}' for why in failures.values())]) if failures else 'failed: none')
     if failures:
+        print('stop here and ask the owner')
         raise SystemExit(1)
 
 
@@ -430,6 +436,9 @@ def cmd_acceptance(args) -> None:
     with open(os.path.join(private, 'acceptance.json'), 'w') as f:
         json.dump(res, f, indent=2, sort_keys=True)
     print(json.dumps(res, indent=2, sort_keys=True))
+    if not res['passed']:
+        print('acceptance failed: do not lock; stop and report to the owner')
+        raise SystemExit(1)
 
 
 def cmd_check_labels(args) -> None:
@@ -437,11 +446,14 @@ def cmd_check_labels(args) -> None:
 
 
 def cmd_rehearse(args) -> None:
+    private = os.path.join(args.out, 'private')
+    out_dir = os.path.join(private, f'rehearsal_{args.seed}')
+    earlier = [p for p in (out_dir, out_dir + '_scores.npz') if os.path.lexists(p)]
+    if earlier:
+        raise SystemExit(f'already there: {" and ".join(earlier)}; delete it or use another seed')
     cohort, pictures = _inputs()
     data = measure_pictures(pictures, cohort)
     y = shuffled_sides(data.carcinoma, args.seed)
-    private = os.path.join(args.out, 'private')
-    out_dir = os.path.join(private, f'rehearsal_{args.seed}')
     os.makedirs(out_dir, exist_ok=False)
     run_pipeline(data, y, out_dir, None, scores_dir=private)
     print(f'rehearsal {args.seed} written to {out_dir}')
@@ -453,7 +465,9 @@ def cmd_lock(args) -> None:
     print(f'wrote {LOCK_FILE}. Next, by hand, stopping at the first step that fails:\n'
           '  git add side/ run_side.py\n'
           '  git commit -m "lock: affected-side experiment"\n'
-          '  python -m pytest tests -q\n'
+          '  OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python -m pytest tests -q\n'
+          "  git log --oneline HEAD -- '*asymmetry_maps.png'\n"
+          '    (expected: no output)\n'
           f'  git tag -a {LOCK_TAG} -m "Affected-side test fixed before side labels are joined to pictures"\n'
           f'  git push origin {LOCK_TAG}\n'
           '  python run_side.py verify')
