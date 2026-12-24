@@ -221,3 +221,18 @@ def test_a_lightweight_tag_is_accepted(locked_repo):
 def test_swapped_pictures_are_refused(locked_repo):
     locked_repo.apply('swap_pictures')
     with pytest.raises(LockError, match='pictures'): verify_lock(**locked_repo.args)
+
+
+@pytest.mark.parametrize('damage, word', [('unicode_untracked', 'untracked'), ('unicode_ignored', 'untracked'),
+                                          ('unicode_assume_unchanged', 'code')])
+def test_non_ascii_file_names_are_not_missed(locked_repo, damage, word):
+    locked_repo.apply(damage)
+    with pytest.raises(LockError, match=word): verify_lock(**locked_repo.args)
+
+
+@pytest.mark.parametrize('a, b', [(('pb', 'n'), ('n', 'pb')), ((None, 'PB'), ('PB', None)), (('', 'PB'), ('PB', '')),
+                                  (('PM', 'PB'), ('PB', 'PM')), (('x', 'N'), ('N', 'x'))])
+def test_tracebacks_are_the_same_when_the_cells_are_swapped(tmp_path, a, b):
+    ta = _tb(read_cohort, make_xlsx(tmp_path, edit={('IIR0007', 'Left'): a[0], ('IIR0007', 'Right'): a[1]}))
+    tb = _tb(read_cohort, make_xlsx(tmp_path, edit={('IIR0007', 'Left'): b[0], ('IIR0007', 'Right'): b[1]}))
+    assert ta == tb

@@ -226,6 +226,16 @@ class LockedRepo:
         elif damage == 'ignored_py':
             (self.repo / '.gitignore').write_text('ignored_*.py\n__pycache__/\n')
             (self.repo / 'side' / 'ignored_x.py').write_text('Z = 3\n')
+        elif damage == 'unicode_untracked':
+            (self.repo / 'modé.py').write_text('Z = 3\n')
+        elif damage == 'unicode_ignored':
+            (self.repo / '.gitignore').write_text('*.py[cod]\nignored_*.py\nmod*.py\n!run_side.py\n__pycache__/\n')
+            (self.repo / 'side' / 'modé.py').write_text('Z = 3\n')
+        elif damage == 'unicode_assume_unchanged':
+            (self.repo / 'side' / 'modé.py').write_text('Z = 3\n')
+            self.git('add', 'side/modé.py'); self.git('commit', '-q', '-m', 'unicode')
+            self.git('tag', '-f', self.tag, '-m', 'lock'); self.git('push', '-q', '-f', 'origin', self.tag)
+            self.git('update-index', '--assume-unchanged', 'side/modé.py')
         elif damage == 'pycache_py':
             (self.repo / '.gitignore').write_text('__pycache__/\n')
             (self.repo / 'side' / '__pycache__').mkdir()

@@ -118,11 +118,11 @@ def verify_lock(repo: str, pictures: Sequence[str], xlsx: str, weights: str) -> 
         elif d.returncode == 1:
             problems.append(f'code differs from tag {LOCK_TAG} (side, bilateral, run_side.py)')
 
-        v, why = _try_git(repo, 'ls-files', '-v', '--', *CODE_PATHS)
+        v, why = _try_git(repo, 'ls-files', '-z', '-v', '--', *CODE_PATHS)
         if v is None or v.returncode != 0:
             problems.append(f'code flag check could not run: {why or v.stderr.strip()}')
         else:
-            hidden = [ln[2:] for ln in v.stdout.splitlines() if ln[:1].islower() or ln[:1] == 'S']
+            hidden = [ln[2:] for ln in v.stdout.split('\0') if ln[:1].islower() or ln[:1] == 'S']
             if hidden:
                 problems.append('code files hidden from git (assume-unchanged or skip-worktree): ' + ', '.join(hidden))
 
@@ -142,29 +142,32 @@ def verify_lock(repo: str, pictures: Sequence[str], xlsx: str, weights: str) -> 
 
     untracked: List[str] = []
     for extra, paths in ((('--exclude-standard',), ('*.py',)), ((), CODE_PATHS)):
-        u, why = _try_git(repo, 'ls-files', '--others', *extra, '--', *paths)
+        u, why = _try_git(repo, 'ls-files', '-z', '--others', *extra, '--', *paths)
         if u is None or u.returncode != 0:
             problems.append(f'untracked-file check could not run: {why or u.stderr.strip()}')
             continue
-        for name in u.stdout.splitlines():
+        for name in u.stdout.split('\0'):
             if name.endswith('.py') and '__pycache__' not in name.split('/') and name not in untracked:
                 untracked.append(name)
     if untracked:
         problems.append('untracked python files: ' + ', '.join(untracked))
 
-    def hash_problem(label: str, path: str, expected: str) -> None:
+    def hash_problem(label: str, path: str, expected: str) -> Optional[str]:
         try:
-            if sha256_file(path) != expected:
-                problems.append(f'{label} differs from the lock')
+            actual = sha256_file(path)
         except OSError as e:
             problems.append(f'{label} cannot be read: {e}')
+            return None
+        if actual != expected:
+            problems.append(f'{label} differs from the lock')
+        return actual
 
     try:
         if _pictures_digest(pictures) != lock['pictures']:
             problems.append('pictures differ from the lock')
     except (OSError, ValueError) as e:
         problems.append(f'pictures cannot be checked: {e}')
-    hash_problem('label file', xlsx, lock['label_file_sha256'])
+    xlsx_hash = hash_problem('label file', xlsx, lock['label_file_sha256'])
     hash_problem('weights file', weights, lock['weights_sha256'])
 
     now = _versions()
@@ -174,7 +177,7 @@ def verify_lock(repo: str, pictures: Sequence[str], xlsx: str, weights: str) -> 
 
     if problems:
         raise LockError('lock does not hold:\n- ' + '\n- '.join(problems))
-    return VerifiedLock(_TOKEN, commit, sha256_file(lock_path), sha256_file(xlsx))
+    return VerifiedLock(_TOKEN, commit, sha256_file(lock_path), xlsx_hash)
 
 
 def log_event(path: str, event: str, lock: VerifiedLock, **info) -> None:

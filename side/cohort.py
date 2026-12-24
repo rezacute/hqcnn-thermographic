@@ -43,18 +43,16 @@ def _parse(xlsx: str) -> pd.DataFrame:
             raise ValueError(f'missing or non-numeric value for {name} for woman {ids[int(np.argmax(bad))]}')
         numbers[name] = vals
 
-    def code(v, woman):
-        s = '' if v is None or (isinstance(v, float) and np.isnan(v)) else str(v).strip()
-        if s not in CODES:
-            raise ValueError(f'unknown code {s!r} for woman {woman}')
-        return s
+    def norm(v):
+        return '' if v is None or (isinstance(v, float) and np.isnan(v)) else str(v).strip()
 
     rows = []
     for k, woman in enumerate(ids):
         cells = (raw['Left'].iloc[k], raw['Right'].iloc[k])
-        parsed = []
-        for cell in cells:  # one source line for both columns: a traceback must not reveal which one failed
-            parsed.append(code(cell, woman))
+        parsed = [norm(cell) for cell in cells]
+        bad = sorted(c for c in parsed if c not in CODES)  # sorted: which column held them is not shown
+        if bad:
+            raise ValueError(f'unknown code(s) {", ".join(map(repr, bad))} for woman {woman}')
         left, right = parsed
         if left == 'N' and right == 'N':
             raise ValueError(f'woman {woman} has no affected breast')
