@@ -223,6 +223,32 @@ class LockedRepo:
             self.git('tag', '-d', self.tag, cwd=self.origin)
         elif damage == 'unreachable_origin':
             self.git('remote', 'set-url', 'origin', str(self.origin) + '-gone')
+        elif damage == 'ignored_py':
+            (self.repo / '.gitignore').write_text('ignored_*.py\n__pycache__/\n')
+            (self.repo / 'side' / 'ignored_x.py').write_text('Z = 3\n')
+        elif damage == 'pycache_py':
+            (self.repo / '.gitignore').write_text('__pycache__/\n')
+            (self.repo / 'side' / '__pycache__').mkdir()
+            (self.repo / 'side' / '__pycache__' / 'junk.py').write_text('Z = 3\n')
+        elif damage == 'assume_unchanged':
+            self.git('update-index', '--assume-unchanged', 'side/dummy.py')
+            (self.repo / 'side' / 'dummy.py').write_text('X = 99\n')
+        elif damage == 'skip_worktree':
+            self.git('update-index', '--skip-worktree', 'bilateral/dummy.py')
+        elif damage == 'origin_other_commit':
+            self.git('commit', '-q', '--allow-empty', '-m', 'other')
+            self.git('push', '-q', '-f', 'origin', f'HEAD:refs/tags/{self.tag}')
+        elif damage == 'lightweight_tag':
+            self.git('tag', '-d', self.tag)
+            self.git('tag', self.tag)
+            self.git('tag', '-d', self.tag, cwd=self.origin)
+            self.git('push', '-q', 'origin', self.tag)
+        elif damage == 'swap_pictures':
+            a, b = self.pictures[:2]
+            with open(a, 'rb') as f: da = f.read()
+            with open(b, 'rb') as f: db = f.read()
+            with open(a, 'wb') as f: f.write(db)
+            with open(b, 'wb') as f: f.write(da)
         elif damage == 'version':
             p = Path(self.repo / LOCK_FILE)
             lock = json.loads(p.read_text())

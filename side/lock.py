@@ -26,17 +26,18 @@ class LockError(Exception):
 class VerifiedLock:
     """Proof that `verify_lock` passed. Only `verify_lock` can make one."""
 
-    def __init__(self, token: object, commit: str, lock_sha256: str):
+    def __init__(self, token: object, commit: str, lock_sha256: str, xlsx_sha256: str):
         if token is not _TOKEN:
             raise TypeError('VerifiedLock can only be created by verify_lock')
         self.commit = commit
         self.lock_sha256 = lock_sha256
+        self.xlsx_sha256 = xlsx_sha256
 
     def __repr__(self) -> str:
         return f'VerifiedLock(commit={self.commit[:10]})'
 
 
-def _sha256_file(path: str) -> str:
+def sha256_file(path: str) -> str:
     h = hashlib.sha256()
     with open(path, 'rb') as f:
         for chunk in iter(lambda: f.read(1 << 20), b''):
@@ -50,7 +51,7 @@ def _pictures_digest(pictures: Sequence[str]) -> Dict[str, object]:
         raise ValueError('picture file names are not unique')
     h = hashlib.sha256()
     for name, path in sorted(zip(names, pictures)):
-        h.update(f'{name}\0{_sha256_file(path)}\n'.encode())
+        h.update(f'{name}\0{sha256_file(path)}\n'.encode())
     return {'count': len(names), 'sha256': h.hexdigest()}
 
 
@@ -66,8 +67,8 @@ def _versions() -> Dict[str, str]:
 
 def write_lock(pictures: List[str], xlsx: str, weights: str, out: str = LOCK_FILE) -> dict:
     """Write the lock file (no IDs, no side information) and return its content."""
-    lock = {'pictures': _pictures_digest(pictures), 'label_file_sha256': _sha256_file(xlsx),
-            'weights_sha256': _sha256_file(weights), 'versions': _versions()}
+    lock = {'pictures': _pictures_digest(pictures), 'label_file_sha256': sha256_file(xlsx),
+            'weights_sha256': sha256_file(weights), 'versions': _versions()}
     if os.path.dirname(out):
         os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, 'w') as f:
@@ -96,10 +97,13 @@ def verify_lock(repo: str, pictures: Sequence[str], xlsx: str, weights: str) -> 
     try:
         with open(lock_path) as f:
             lock = json.load(f)
-        lock['pictures']['count'], lock['pictures']['sha256'], lock['label_file_sha256']
-        lock['weights_sha256'], lock['versions']
-    except (ValueError, KeyError, TypeError) as e:
+        ok = (isinstance(lock, dict) and isinstance(lock['pictures'], dict) and isinstance(lock['versions'], dict)
+              and isinstance(lock['pictures']['count'], int) and isinstance(lock['pictures']['sha256'], str)
+              and isinstance(lock['label_file_sha256'], str) and isinstance(lock['weights_sha256'], str))
+    except (ValueError, KeyError, TypeError, OSError) as e:
         raise LockError(f'lock file {LOCK_FILE} is unreadable: {e!r}')
+    if not ok:
+        raise LockError(f'lock file {LOCK_FILE} is unreadable: wrong structure')
     problems: List[str] = []
 
     commit: Optional[str] = None
@@ -113,6 +117,14 @@ def verify_lock(repo: str, pictures: Sequence[str], xlsx: str, weights: str) -> 
             problems.append(f'code check could not run: {why or d.stderr.strip()}')
         elif d.returncode == 1:
             problems.append(f'code differs from tag {LOCK_TAG} (side, bilateral, run_side.py)')
+
+        v, why = _try_git(repo, 'ls-files', '-v', '--', *CODE_PATHS)
+        if v is None or v.returncode != 0:
+            problems.append(f'code flag check could not run: {why or v.stderr.strip()}')
+        else:
+            hidden = [ln[2:] for ln in v.stdout.splitlines() if ln[:1].islower() or ln[:1] == 'S']
+            if hidden:
+                problems.append('code files hidden from git (assume-unchanged or skip-worktree): ' + ', '.join(hidden))
 
         o, why = _try_git(repo, 'ls-remote', 'origin', f'refs/tags/{LOCK_TAG}', f'refs/tags/{LOCK_TAG}^{{}}')
         if o is None or o.returncode != 0:
@@ -128,15 +140,21 @@ def verify_lock(repo: str, pictures: Sequence[str], xlsx: str, weights: str) -> 
             elif remote != commit:
                 problems.append(f'tag {LOCK_TAG} on origin points to a different commit than the local tag')
 
-    u, why = _try_git(repo, 'ls-files', '--others', '--exclude-standard', '--', '*.py')
-    if u is None or u.returncode != 0:
-        problems.append(f'untracked-file check could not run: {why or u.stderr.strip()}')
-    elif u.stdout.strip():
-        problems.append('untracked python files: ' + ', '.join(u.stdout.split('\n')[:-1]))
+    untracked: List[str] = []
+    for extra, paths in ((('--exclude-standard',), ('*.py',)), ((), CODE_PATHS)):
+        u, why = _try_git(repo, 'ls-files', '--others', *extra, '--', *paths)
+        if u is None or u.returncode != 0:
+            problems.append(f'untracked-file check could not run: {why or u.stderr.strip()}')
+            continue
+        for name in u.stdout.splitlines():
+            if name.endswith('.py') and '__pycache__' not in name.split('/') and name not in untracked:
+                untracked.append(name)
+    if untracked:
+        problems.append('untracked python files: ' + ', '.join(untracked))
 
     def hash_problem(label: str, path: str, expected: str) -> None:
         try:
-            if _sha256_file(path) != expected:
+            if sha256_file(path) != expected:
                 problems.append(f'{label} differs from the lock')
         except OSError as e:
             problems.append(f'{label} cannot be read: {e}')
@@ -156,14 +174,21 @@ def verify_lock(repo: str, pictures: Sequence[str], xlsx: str, weights: str) -> 
 
     if problems:
         raise LockError('lock does not hold:\n- ' + '\n- '.join(problems))
-    return VerifiedLock(_TOKEN, commit, _sha256_file(lock_path))
+    return VerifiedLock(_TOKEN, commit, sha256_file(lock_path), sha256_file(xlsx))
 
 
 def log_event(path: str, event: str, lock: VerifiedLock, **info) -> None:
     """Append one JSON line to the run log; earlier lines are never rewritten."""
     if not isinstance(lock, VerifiedLock):
         raise TypeError('log_event needs a VerifiedLock')
+    reserved = {'time', 'event', 'commit', 'lock_sha256'} & set(info)
+    if reserved:
+        raise ValueError(f'reserved log field(s): {", ".join(sorted(reserved))}')
     rec = {'time': datetime.now(timezone.utc).isoformat(), 'event': event,
            'commit': lock.commit, 'lock_sha256': lock.lock_sha256, **info}
-    with open(path, 'a') as f:
-        f.write(json.dumps(rec, sort_keys=True, default=str) + '\n')
+    with open(path, 'a+b') as f:
+        if f.tell() > 0:
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b'\n':
+                f.write(b'\n')
+        f.write((json.dumps(rec, sort_keys=True, default=str) + '\n').encode())

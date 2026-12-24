@@ -10,7 +10,7 @@ from typing import Dict, List
 import numpy as np
 import pandas as pd
 
-from side.lock import VerifiedLock
+from side.lock import LockError, VerifiedLock, sha256_file
 
 CODES = ('N', 'PB', 'PM')
 EXPECTED_COUNTS = {'carcinoma_left': 17, 'carcinoma_right': 18, 'benign_left': 48, 'benign_right': 34}
@@ -51,7 +51,11 @@ def _parse(xlsx: str) -> pd.DataFrame:
 
     rows = []
     for k, woman in enumerate(ids):
-        left, right = code(raw['Left'].iloc[k], woman), code(raw['Right'].iloc[k], woman)
+        cells = (raw['Left'].iloc[k], raw['Right'].iloc[k])
+        parsed = []
+        for cell in cells:  # one source line for both columns: a traceback must not reveal which one failed
+            parsed.append(code(cell, woman))
+        left, right = parsed
         if left == 'N' and right == 'N':
             raise ValueError(f'woman {woman} has no affected breast')
         if left != 'N' and right != 'N':
@@ -89,6 +93,8 @@ def read_sides(xlsx: str, women: List[str], lock: VerifiedLock) -> np.ndarray:
     """Affected side per woman, in the order of `women` (1 = left). Needs a verified lock."""
     if not isinstance(lock, VerifiedLock):
         raise TypeError('read_sides needs a VerifiedLock returned by verify_lock')
+    if sha256_file(xlsx) != lock.xlsx_sha256:
+        raise LockError('label file is not the one this lock was verified against')
     c = _parse(xlsx)
     missing = [w for w in women if w not in c.index]
     if missing:

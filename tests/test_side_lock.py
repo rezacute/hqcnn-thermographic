@@ -1,4 +1,5 @@
 import json
+import traceback
 
 import numpy as np
 import pytest
@@ -85,8 +86,8 @@ def test_sides_need_a_verified_lock(xlsx):
 def test_sides_reject_a_hand_made_lock(xlsx):
     fake = type('L', (), {'commit': 'a', 'lock_sha256': 'b'})()
     with pytest.raises(TypeError): read_sides(xlsx, ['IIR0007'], fake)
-    with pytest.raises(TypeError): VerifiedLock('token', 'a', 'b')
-    with pytest.raises(TypeError): VerifiedLock(None, 'a', 'b')
+    with pytest.raises(TypeError): VerifiedLock('token', 'a', 'b', 'c')
+    with pytest.raises(TypeError): VerifiedLock(None, 'a', 'b', 'c')
 
 
 def test_sides_are_returned_in_requested_order_for_a_genuine_lock(locked_repo):
@@ -148,3 +149,75 @@ def test_log_event_appends_and_keeps_earlier_lines(tmp_path, locked_repo):
     assert text.startswith(first) and len(lines) == 2
     assert lines[1]['event'] == 'done' and lines[1]['n'] == 3
     assert lines[1]['commit'] == lock.commit and lines[1]['lock_sha256'] == lock.lock_sha256 and lines[1]['time'].endswith('+00:00')
+
+
+def _tb(fn, *a):
+    try:
+        fn(*a)
+    except Exception as e:
+        return ''.join(traceback.format_exception(type(e), e, e.__traceback__))
+    raise AssertionError('did not raise')
+
+
+def test_traceback_does_not_show_which_side_has_the_bad_code(tmp_path):
+    left = _tb(read_cohort, make_xlsx(tmp_path, edit={('IIR0007', 'Left'): 'P8'}))
+    right = _tb(read_cohort, make_xlsx(tmp_path, edit={('IIR0007', 'Right'): 'P8'}))
+    assert left == right and 'IIR0007' in left
+    left = _tb(check_counts, make_xlsx(tmp_path, edit={('IIR0007', 'Left'): 'P8'}))
+    right = _tb(check_counts, make_xlsx(tmp_path, edit={('IIR0007', 'Right'): 'P8'}))
+    assert left == right
+
+
+def test_a_lock_refuses_a_different_label_file(locked_repo, tmp_path):
+    lock = verify_lock(**locked_repo.args)
+    other = tmp_path / 'other'; other.mkdir()
+    second = make_xlsx(other, edit={('IIR0001', 'Age(years)'): 99})
+    with pytest.raises(LockError, match='label file'): read_sides(second, ['IIR0007'], lock)
+    assert lock.xlsx_sha256 and read_sides(locked_repo.xlsx, ['IIR0007'], lock)[0] == 1
+
+
+def test_lock_refuses_ignored_python_files(locked_repo):
+    locked_repo.apply('ignored_py')
+    with pytest.raises(LockError, match='untracked'): verify_lock(**locked_repo.args)
+
+
+def test_pycache_python_files_are_skipped(locked_repo):
+    locked_repo.apply('pycache_py')
+    verify_lock(**locked_repo.args)
+
+
+@pytest.mark.parametrize('damage', ['assume_unchanged', 'skip_worktree'])
+def test_lock_refuses_hidden_tracked_changes(locked_repo, damage):
+    locked_repo.apply(damage)
+    with pytest.raises(LockError, match='code'): verify_lock(**locked_repo.args)
+
+
+def test_log_event_refuses_reserved_names_and_repairs_a_cut_line(tmp_path, locked_repo):
+    lock = verify_lock(**locked_repo.args); log = str(tmp_path / 'run.jsonl')
+    for name in ('time', 'commit', 'lock_sha256'):  # 'event' cannot be passed twice: Python refuses it
+        with pytest.raises(ValueError, match=name): log_event(log, 'x', lock, **{name: 1})
+    with open(log, 'w') as f: f.write('{"cut')
+    log_event(log, 'next', lock)
+    lines = _read(log).splitlines()
+    assert lines[0] == '{"cut' and json.loads(lines[1])['event'] == 'next'
+
+
+@pytest.mark.parametrize('content', ['not json', '[1, 2]', '{"pictures": 1}', '{"pictures": {"count": 1, "sha256": "a"}, "label_file_sha256": "a", "weights_sha256": "a", "versions": "x"}', '\xff'])
+def test_a_broken_lock_file_is_a_lock_error(locked_repo, content):
+    (locked_repo.repo / LOCK_FILE).write_bytes(content.encode('latin-1'))
+    with pytest.raises(LockError, match='unreadable'): verify_lock(**locked_repo.args)
+
+
+def test_origin_tag_on_a_different_commit_is_refused(locked_repo):
+    locked_repo.apply('origin_other_commit')
+    with pytest.raises(LockError, match='origin'): verify_lock(**locked_repo.args)
+
+
+def test_a_lightweight_tag_is_accepted(locked_repo):
+    locked_repo.apply('lightweight_tag')
+    assert verify_lock(**locked_repo.args).commit == locked_repo.head
+
+
+def test_swapped_pictures_are_refused(locked_repo):
+    locked_repo.apply('swap_pictures')
+    with pytest.raises(LockError, match='pictures'): verify_lock(**locked_repo.args)
