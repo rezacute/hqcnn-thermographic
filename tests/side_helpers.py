@@ -126,3 +126,107 @@ def planted_side_data(effect: float, seed: int = 0):
                     hot=(L - R).mean(axis=1), L=L, R=R, net=net,
                     nuisance=rng.normal(size=(117, 8)), shared=rng.normal(size=(117, 7)))
     return data, y
+
+
+# ---- label spreadsheet and lock fixtures -------------------------------------------------------
+
+def make_xlsx(tmp_path, edit=None, swap_one_cancer: bool = False) -> str:
+    """Invented spreadsheet with the real columns and counts (17/18 carcinoma, 48/34 benign, 2 two-sided)."""
+    import openpyxl
+    roles = (['cl'] * 17 + ['cr'] * 18 + ['bl'] * 48 + ['br'] * 34 + ['bb'] * 2)
+    rng = np.random.default_rng(1234)
+    rng.shuffle(roles)
+    k = roles.index('bl') if roles[6] != 'bl' else 6
+    roles[6], roles[k] = roles[k], roles[6]      # IIR0007 is a benign woman with the left breast affected
+    if swap_one_cancer:
+        roles[roles.index('cl')] = 'cr'
+    code = {'cl': ('PM', 'N'), 'cr': ('N', 'PM'), 'bl': ('PB', 'N'), 'br': ('N', 'PB'), 'bb': ('PB', 'PB')}
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(['Image', 'Left', 'Right', 'Weight (Kg)', 'Height(cm)', 'Temp(°C)', 'Age(years)', None, None, None])
+    for i, role in enumerate(roles):
+        left, right = code[role]
+        ws.append([f'IIR{i + 1:04d}', left, right, float(rng.integers(45, 95)), float(rng.integers(150, 180)),
+                   round(float(rng.uniform(35.5, 37.5)), 1), float(rng.integers(25, 75)), None, None, None])
+    for r, text in enumerate(['legend one', 'legend two', 'legend three'], start=2):
+        ws.cell(row=r, column=10, value=text)
+    header = [c.value for c in ws[1]]
+    ids = {ws.cell(row=r, column=1).value: r for r in range(2, ws.max_row + 1)}
+    for (woman, col), value in (edit or {}).items():
+        ws.cell(row=ids[woman], column=header.index(col) + 1).value = value
+    path = str(tmp_path / 'Diagnostics_fake.xlsx')
+    wb.save(path)
+    return path
+
+
+class LockedRepo:
+    """A small git repository whose lock is written, committed, tagged and pushed to a bare local origin."""
+
+    def __init__(self, root):
+        import subprocess
+        from pathlib import Path
+        from side.lock import LOCK_FILE, LOCK_TAG, write_lock
+        self._sp, self.tag = subprocess, LOCK_TAG
+        root = Path(root)
+        self.repo, self.origin, data = root / 'work', root / 'origin.git', root / 'data'
+        for d in (self.repo / 'side', self.repo / 'bilateral', data):
+            d.mkdir(parents=True)
+        self.git('init', '-q', '--bare', str(self.origin), cwd=root)
+        self.git('init', '-q', cwd=self.repo)
+        for k, v in (('user.name', 'Test'), ('user.email', 'test@example.com'),
+                     ('commit.gpgsign', 'false'), ('tag.gpgsign', 'false')):
+            self.git('config', k, v)
+        self.git('remote', 'add', 'origin', str(self.origin))
+        (self.repo / 'side' / '__init__.py').write_text('')
+        (self.repo / 'side' / 'dummy.py').write_text('X = 1\n')
+        (self.repo / 'bilateral' / 'dummy.py').write_text('Y = 2\n')
+        (self.repo / 'run_side.py').write_text('print("run")\n')
+        self.pictures = []
+        for i in range(3):
+            p = data / f'P{i}_anterior.jpg'
+            p.write_bytes(bytes([i]) * 50)
+            self.pictures.append(str(p))
+        self.xlsx = make_xlsx(data)
+        self.weights = str(data / 'w.pth')
+        Path(self.weights).write_bytes(b'weights')
+        write_lock(self.pictures, self.xlsx, self.weights, out=str(self.repo / LOCK_FILE))
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', 'lock')
+        self.git('tag', '-a', LOCK_TAG, '-m', 'lock')
+        self.git('push', '-q', 'origin', 'HEAD', LOCK_TAG)
+        self.head = self.git('rev-parse', 'HEAD').strip()
+        self.args = dict(repo=str(self.repo), pictures=self.pictures, xlsx=self.xlsx, weights=self.weights)
+
+    def git(self, *args, cwd=None) -> str:
+        r = self._sp.run(['git', *args], cwd=str(cwd or self.repo), capture_output=True, text=True, check=True)
+        return r.stdout
+
+    def apply(self, damage: str) -> None:
+        import json
+        from pathlib import Path
+        from side.lock import LOCK_FILE
+        if damage == 'edit_code':
+            with open(self.repo / 'side' / 'dummy.py', 'a') as f:
+                f.write('X = 2\n')
+        elif damage == 'untracked_py':
+            (self.repo / 'sneaky.py').write_text('Z = 3\n')
+        elif damage == 'edit_picture':
+            with open(self.pictures[0], 'ab') as f:
+                f.write(b'x')
+        elif damage == 'edit_xlsx':
+            with open(self.xlsx, 'ab') as f:
+                f.write(b'x')
+        elif damage == 'edit_weights':
+            with open(self.weights, 'ab') as f:
+                f.write(b'x')
+        elif damage == 'unpushed_tag':
+            self.git('tag', '-d', self.tag, cwd=self.origin)
+        elif damage == 'unreachable_origin':
+            self.git('remote', 'set-url', 'origin', str(self.origin) + '-gone')
+        elif damage == 'version':
+            p = Path(self.repo / LOCK_FILE)
+            lock = json.loads(p.read_text())
+            lock['versions']['numpy'] = '0.0.0'
+            p.write_text(json.dumps(lock, indent=2, sort_keys=True) + '\n')
+        else:
+            raise ValueError(damage)
