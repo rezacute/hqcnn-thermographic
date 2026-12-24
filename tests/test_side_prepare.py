@@ -57,6 +57,15 @@ def test_a_cool_breast_stays_in_the_breast_region():
     assert breast_difference(cool) < -0.5   # its lower temperature is measured
 
 
+@pytest.mark.parametrize('columns', [slice(5, 35), slice(285, 315)])   # either picture side
+def test_warm_things_beside_the_body_are_not_part_of_the_background_temperature(columns):
+    t = fake_torso(); clean = prepare('W', t).background
+    t[20:80, columns] = 31.0      # neck skin behind a collar, for example: not joined to the outline
+    p = prepare('W', t)
+    assert np.array_equal(p.mask, prepare('W', fake_torso()).mask)
+    assert np.allclose(p.background, clean, atol=0.02) and np.allclose(clean, 22.0, atol=0.05)
+
+
 def test_a_picture_without_a_body_or_without_a_wall_names_the_woman():
     noise = np.random.default_rng(0).normal(0.0, 0.05, (240, 320))
     one_step = np.where(np.arange(320) < 160, 22.0, 33.0) * np.ones((240, 1))
@@ -102,7 +111,7 @@ def test_one_wall_pixel_is_enough_and_pixels_outside_the_breast_region_do_not_co
     assert prepare_and_check('W', t)[1].wall_pixels == 0
 
 
-def test_wall_pixels_are_compared_with_the_wall_beside_them():
+def test_cool_skin_is_not_counted_as_wall_in_front_of_an_uneven_wall():
     t = fake_body(cool=(5.0, 5.0), drift=2.0)[0]
     assert prepare_and_check('W', t)[1].wall_pixels == 0   # cool skin 2 C above the wall is not counted
     for column in (100, 210):                              # the wall is 25.6 C on the left, 26.3 C on the right
@@ -110,6 +119,16 @@ def test_wall_pixels_are_compared_with_the_wall_beside_them():
         for above, count in ((0.1, 36), (1.2, 0)):
             u = t.copy(); u[100:106, column:column + 6] = wall + above
             assert prepare_and_check('W', u)[1].wall_pixels == count
+
+
+def test_wall_pixels_are_compared_with_the_wall_beside_them():
+    # The wall is 25.2 C beside the left patch and 26.8 C beside the right one. A patch of 26.9 C is
+    # warmer than the wall on the left only, so no single wall value gives both counts.
+    t = fake_body(cool=(5.0, 5.0), drift=3.0)[0]
+    for column, count in ((75, 0), (240, 36)):
+        u = t.copy(); u[100:106, column:column + 6] = 26.9
+        assert prepare_and_check('W', u)[1].wall_pixels == count
+        assert prepare_and_check('W', u[:, ::-1])[1].wall_pixels == count
 
 
 def test_an_open_gap_beside_the_torso_is_not_inside_the_outline():

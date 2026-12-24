@@ -252,7 +252,7 @@ def _settings(n_repeats: int, epoch_grid: tuple, n_perm: int) -> dict:
             'min_half_width': prep.MIN_HALF_WIDTH,
             'max_half_width': prep.MAX_HALF_WIDTH,
             'min_background_pixels': prep.MIN_BACKGROUND_PIXELS,
-            'wall_margin': prep.WALL_MARGIN,
+            'wall_margin': prep.WALL_MARGIN, 'warm_margin': prep.WARM_MARGIN,
             'region_rows': list(prep.REGION_ROWS),
         },
         'outline': {name.lower(): list(value) if isinstance(value, tuple) else value

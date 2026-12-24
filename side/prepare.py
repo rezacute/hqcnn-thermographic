@@ -24,6 +24,7 @@ TORSO_FRACTION = 0.5
 TOP_CROP = 10
 MASK_LEVEL = 0.5   # resized mask values above this count as torso
 WALL_MARGIN = 0.3  # degrees C; tissue no warmer than the wall plus this is listed as possible wall
+WARM_MARGIN = 2.0  # degrees C; outside the outline, anything warmer than the wall plus this is not background
 
 
 @dataclass
@@ -32,7 +33,7 @@ class Prepared:
     temp: np.ndarray          # 224x224 float32, degrees C
     mask: np.ndarray          # 224x224 bool, torso
     mid_x: float              # edge coordinate in the original 320-wide picture
-    background: Tuple[float, float]  # picture-left, picture-right mean degrees C
+    background: Tuple[float, float]  # picture-left, picture-right mean degrees C, without warm things
 
 
 @dataclass
@@ -46,9 +47,13 @@ class PictureCheck:
     touches_edge: bool    # the torso reaches the first or last picture column
 
 
-def _background(temp: np.ndarray, mask: np.ndarray, mid_x: float) -> Tuple[float, float]:
+def _background(temp: np.ndarray, mask: np.ndarray, wall: np.ndarray, mid_x: float) -> Tuple[float, float]:
+    """Mean temperature left and right of the midline, outside the outline.
+
+    Skin that is not joined to the outline (neck or face behind a collar), warmed clothes and the
+    blurred rim of the body are left out: they are clearly warmer than the wall there."""
     cols = np.arange(temp.shape[1]) + 0.5
-    free = ~mask
+    free = ~mask & (temp <= wall + WARM_MARGIN)
     sides = []
     for side in (cols < mid_x, cols > mid_x):
         sel = free & side[None, :]
@@ -93,7 +98,7 @@ def prepare_and_check(woman: str, temp: np.ndarray) -> Tuple[Prepared, PictureCh
     out_t = resize(crop_t, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False)
     out_m = resize(crop_m, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False) > MASK_LEVEL
     prepared = Prepared(woman=woman, temp=out_t.astype(np.float32), mask=out_m,
-                        mid_x=float(mid_x), background=_background(temp, mask, mid_x))
+                        mid_x=float(mid_x), background=_background(temp, mask, found.wall, mid_x))
     maybe_wall = mask & (temp <= found.wall + WALL_MARGIN)
     check = PictureCheck(woman=woman, wall_pixels=_count_in_region(maybe_wall, lo, hi, prepared),
                          mid_x=float(mid_x), torso_columns=int(torso_cols[-1] - torso_cols[0] + 1),

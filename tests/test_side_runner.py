@@ -526,6 +526,7 @@ def test_the_default_folder_and_folders_outside_are_allowed(fake_root, tmp_path)
     ('side.prepare.TORSO_FRACTION', 0.4, ('preparation', 'torso_fraction')),
     ('side.prepare.TOP_CROP', 3, ('preparation', 'top_crop')),
     ('side.prepare.WALL_MARGIN', 0.4, ('preparation', 'wall_margin')),
+    ('side.prepare.WARM_MARGIN', 3.0, ('preparation', 'warm_margin')),
     ('side.outline.WALL_RISE', 0.36, ('outline', 'wall_rise')),
     ('side.outline.SOFT_RIM_GRADIENT', 0.2, ('outline', 'soft_rim_gradient')),
     ('side.outline.PLANE_RIDGE', (0.03, 0.06), ('outline', 'plane_ridge')),
