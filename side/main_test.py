@@ -86,15 +86,16 @@ def adjust(score: np.ndarray, nuisance: np.ndarray) -> np.ndarray:
     return score - X @ coef
 
 
-def claim(auc: float, p: float, p_adjusted: float) -> str:
+def claim(auc: float, p: float, p_adjusted: float, auc_adjusted: float) -> str:
+    """The fixed sentence. The unqualified one needs the adjusted test to pass in the same direction."""
     if p >= ALPHA or auc == 0.5:
         return 'No detectable difference at this sample size.'
     if auc < 0.5:
         return ('Temperature differs by side, but either cancer is on the cooler side '
                 'or the label sides are reversed; unresolved.')
-    if p_adjusted >= ALPHA:
-        return 'The breast with cancer tends to be the warmer one, which may reflect breast size or position.'
-    return 'The breast with cancer tends to be the warmer one.'
+    if p_adjusted < ALPHA and auc_adjusted > 0.5:
+        return 'The breast with cancer tends to be the warmer one.'
+    return 'The breast with cancer tends to be the warmer one, which may reflect breast size or position.'
 
 
 def _group(score: np.ndarray, y: np.ndarray, n_boot: int = 2000) -> Dict:
@@ -139,5 +140,5 @@ def run_main_test(hot, nuisance, y, carcinoma, n_perm: int = 100_000) -> Dict:
         'carcinoma': cancer,
         'benign': benign,
         'all': _group(hot, y),
-        'claim': claim(cancer['auc'], cancer['p'], cancer['p_adjusted']),
+        'claim': claim(cancer['auc'], cancer['p'], cancer['p_adjusted'], cancer['auc_adjusted']),
     }

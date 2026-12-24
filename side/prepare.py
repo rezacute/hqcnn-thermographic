@@ -34,6 +34,17 @@ class Prepared:
     background: Tuple[float, float]  # picture-left, picture-right mean degrees C
 
 
+@dataclass
+class PictureCheck:
+    """Label-free numbers for the visual check. They describe one picture and change nothing in it."""
+    woman: str
+    filled_pixels: int    # picture pixels in the breast region, either side, that are tissue only because
+                          # holes are filled: their temperature is not above the picture's Otsu threshold
+    mid_x: float          # as in Prepared
+    torso_columns: int    # first to last torso column, both included
+    touches_edge: bool    # the torso reaches the first or last picture column
+
+
 def _background(temp: np.ndarray, mask: np.ndarray, mid_x: float) -> Tuple[float, float]:
     cols = np.arange(temp.shape[1]) + 0.5
     free = ~mask
@@ -48,8 +59,13 @@ def _background(temp: np.ndarray, mask: np.ndarray, mid_x: float) -> Tuple[float
 
 
 def prepare(woman: str, temp: np.ndarray) -> Prepared:
+    return prepare_and_check(woman, temp)[0]
+
+
+def prepare_and_check(woman: str, temp: np.ndarray) -> Tuple[Prepared, PictureCheck]:
     temp = np.asarray(temp, dtype=np.float64)
-    mask = binary_fill_holes(temp > threshold_otsu(temp))
+    warm = temp > threshold_otsu(temp)
+    mask = binary_fill_holes(warm)
     torso_cols = np.flatnonzero(mask[TORSO_ROWS[0]:TORSO_ROWS[1]].mean(axis=0) > TORSO_FRACTION)
     if len(torso_cols) < MIN_TORSO_COLUMNS:
         raise ValueError(f'{woman}: too few torso columns ({len(torso_cols)} < '
@@ -59,14 +75,20 @@ def prepare(woman: str, temp: np.ndarray) -> Prepared:
     if h < MIN_HALF_WIDTH:
         raise ValueError(f'{woman}: midline {mid_x} too close to the picture edge '
                          f'(half-width {h} < {MIN_HALF_WIDTH}); one breast is cut off')
+    if h == MAX_HALF_WIDTH and mid_x % 1:
+        h -= 0.5   # a midline between two columns: whole-column bounds that stay centred on it
     lo, hi = int(round(mid_x - h)), int(round(mid_x + h))
     lo, hi = max(lo, 0), min(hi, PICTURE_W)
     crop_t = temp[TOP_CROP:, lo:hi]
     crop_m = mask[TOP_CROP:, lo:hi].astype(np.float64)
     out_t = resize(crop_t, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False)
     out_m = resize(crop_m, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False) > MASK_LEVEL
-    return Prepared(woman=woman, temp=out_t.astype(np.float32), mask=out_m,
-                    mid_x=float(mid_x), background=_background(temp, mask, mid_x))
+    prepared = Prepared(woman=woman, temp=out_t.astype(np.float32), mask=out_m,
+                        mid_x=float(mid_x), background=_background(temp, mask, mid_x))
+    check = PictureCheck(woman=woman, filled_pixels=_filled_in_region(mask & ~warm, lo, hi, prepared),
+                         mid_x=float(mid_x), torso_columns=int(torso_cols[-1] - torso_cols[0] + 1),
+                         touches_edge=bool(torso_cols[0] == 0 or torso_cols[-1] == PICTURE_W - 1))
+    return prepared, check
 
 
 def mirror(p: Prepared) -> Prepared:
@@ -88,6 +110,19 @@ def breast_region(p: Prepared) -> np.ndarray:
     return region
 
 
+def _both_sides(region: np.ndarray) -> np.ndarray:
+    """The breast region of both halves on the full 224x224 grid."""
+    return np.concatenate([region, region[:, ::-1]], axis=1)
+
+
+def _filled_in_region(filled: np.ndarray, lo: int, hi: int, p: Prepared) -> int:
+    """How many `filled` picture pixels have their centre in the breast region of `p`."""
+    rows, cols = np.nonzero(filled[TOP_CROP:, lo:hi])
+    r = ((rows + 0.5) * SIZE / (filled.shape[0] - TOP_CROP)).astype(int)
+    c = ((cols + 0.5) * SIZE / (hi - lo)).astype(int)
+    return int(_both_sides(breast_region(p))[r, c].sum())
+
+
 def contact_sheet(items: List[Prepared], out_dir: str) -> List[str]:
     import matplotlib
     matplotlib.use('Agg')
@@ -101,8 +136,7 @@ def contact_sheet(items: List[Prepared], out_dir: str) -> List[str]:
         for ax in axes.ravel():
             ax.axis('off')
         for ax, p in zip(axes.ravel(), chunk):
-            region = breast_region(p)
-            full = np.concatenate([region, region[:, ::-1]], axis=1).astype(float)
+            full = _both_sides(breast_region(p)).astype(float)
             ax.imshow(p.temp, cmap='gray', vmin=np.percentile(p.temp, 1),
                       vmax=np.percentile(p.temp, 99))
             ax.contour(p.mask.astype(float), levels=[0.5], colors='lime', linewidths=1.0)

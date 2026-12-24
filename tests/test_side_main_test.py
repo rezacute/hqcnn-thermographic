@@ -31,10 +31,16 @@ def test_adjustment_is_label_free_and_flips_sign():
 
 
 def test_claims():
-    assert claim(.75, .01, .02) == 'The breast with cancer tends to be the warmer one.'
-    assert claim(.75, .01, .20) == 'The breast with cancer tends to be the warmer one, which may reflect breast size or position.'
-    assert claim(.25, .01, .02) == 'Temperature differs by side, but either cancer is on the cooler side or the label sides are reversed; unresolved.'
-    assert claim(.60, .20, .20) == 'No detectable difference at this sample size.'
+    plain = 'The breast with cancer tends to be the warmer one.'
+    caveat = 'The breast with cancer tends to be the warmer one, which may reflect breast size or position.'
+    assert claim(.75, .01, .02, .70) == plain
+    assert claim(.75, .01, .20, .70) == caveat   # adjusted p too large
+    assert claim(.75, .01, .02, .30) == caveat   # significant after adjustment, but in the other direction
+    assert claim(.75, .01, .20, .30) == caveat
+    assert claim(.75, .01, .05, .70) == caveat and claim(.75, .01, .02, .50) == caveat   # the limits themselves fail
+    assert claim(.25, .01, .02, .30) == 'Temperature differs by side, but either cancer is on the cooler side or the label sides are reversed; unresolved.'
+    assert claim(.60, .20, .20, .60) == 'No detectable difference at this sample size.'
+    assert claim(.75, .05, .01, .75) == 'No detectable difference at this sample size.'
 
 
 def test_benign_is_tested_only_after_cancer_passes():
@@ -185,4 +191,15 @@ def test_effect_only_through_a_nuisance_column_is_flagged():
 
 
 def test_claim_at_exactly_chance_is_no_difference():
-    assert claim(0.5, .01, .01) == 'No detectable difference at this sample size.'
+    assert claim(0.5, .01, .01, 0.7) == 'No detectable difference at this sample size.'
+
+
+def test_an_effect_that_reverses_after_the_adjustment_is_flagged():
+    """Warmer only through a nuisance column; what is left after the adjustment points the other way."""
+    rng, ca, y, _, X = _cohort(3)
+    side = np.where(y == 1, 1., -1.)
+    X[:, 0] = 1.5 * side + rng.normal(0, 1., 117)
+    out = run_main_test(X[:, 0] - .5 * side + rng.normal(0, .2, 117), X, y, ca, n_perm=999)
+    c = out['carcinoma']
+    assert c['auc'] > .5 and c['p'] < .05 and c['p_adjusted'] < .05 and c['auc_adjusted'] < .5
+    assert out['claim'].endswith('which may reflect breast size or position.')

@@ -28,7 +28,7 @@ COMPARISONS: List[Tuple[str, str]] = [
     ('odd_circuit_trained', 'odd_circuit_noent'), ('odd_circuit_trained', 'odd_circuit_frozen'),
     ('odd_circuit_frozen', 'odd_fourier'),
 ]
-N_UNGATED = 2
+N_UNGATED = 2   # the first two comparisons: reported as intervals only, whatever the gate says
 EQUIVALENCE = 0.05
 N_BOOT = 2000
 BOOT_SEED = 0
@@ -119,6 +119,7 @@ def run_learned(data: SideData, y, n_repeats: int = 10,
 
 
 def verdict(ci: list, gate_open: bool) -> str:
+    """Wording for a gated comparison."""
     lo, hi = ci
     if not gate_open:
         return 'not interpretable: the task was not learnable'
@@ -156,6 +157,6 @@ def summarise(scores: Dict[str, np.ndarray], y, carcinoma) -> dict:
         for key, (_, yy, idx) in groups.items():
             r = paired_diff(sub(scores[a], key), sub(scores[b], key), yy, idx)
             entry[key] = {'delta': float(r['delta']), 'ci95': [float(v) for v in r['ci95']]}
-        entry['verdict'] = verdict(entry['all']['ci95'], gate_open if gated else True)
+        entry['verdict'] = verdict(entry['all']['ci95'], gate_open) if gated else 'interval only'
         comparisons.append(entry)
     return {'models': models, 'gate_open': gate_open, 'comparisons': comparisons}

@@ -1,20 +1,49 @@
 """Command line for the affected-side experiment: is the breast with cancer the warmer one?
 
-Run the commands in this order, from any folder (paths are resolved from the folder holding
-this file):
+Run these from the repository root, in this order. Stop at the first step that fails.
 
-1. python run_side.py prepare       decode and prepare every picture; list women whose torso
-                                    touches the picture edge (outputs/side_v1/private/edge_check.json)
-2. python run_side.py qc            contact sheets in outputs/side_v1/qc/ for a visual check
-3. python run_side.py acceptance    planted-warmth check of the main test (no labels)
-4. python run_side.py check-labels  the four label counts only
-5. python run_side.py rehearse --seed N
-                                    full pipeline with shuffled sides, into
-                                    outputs/side_v1/private/rehearsal_N/
-6. python run_side.py lock          write side/lock.json and print the git commands to
-                                    commit, tag and push it (this command does none of them)
-7. python run_side.py run           the single real run; verifies the lock first, then writes
-                                    aggregate results to outputs/side_v1/run_<n>/
+Before the lock (no command here shows which side any woman is affected on):
+
+ 1. python run_side.py prepare       prepare and measure every picture; list the pictures to look at
+                                     and every picture that fails (outputs/side_v1/private/picture_check.json)
+ 2. python run_side.py qc            contact sheets in outputs/side_v1/qc/ for a visual check
+ 3. python run_side.py acceptance    planted-warmth check of the main test (no labels)
+ 4. python run_side.py check-labels  the four label counts only
+ 5. python run_side.py rehearse --seed 1
+    python run_side.py rehearse --seed 2
+                                     full pipeline with shuffled sides, into
+                                     outputs/side_v1/private/rehearsal_<seed>/
+                                     Preparation rules do not change once a rehearsal has been looked at.
+
+The lock:
+
+ 6. python run_side.py lock          write side/lock.json and print steps 7, 8, 10, 11 and 12
+ 7. git add side/ run_side.py && git commit
+ 8. python -m pytest tests -q
+ 9. git log --oneline HEAD -- '*asymmetry_maps.png'     must print nothing: the tag publishes this history
+10. git tag -a affected-side-lock
+11. git push origin affected-side-lock                  the tag only; the branch is not pushed
+12. python run_side.py verify        check the lock and the published tag; reads no side, logs nothing
+
+The one real run:
+
+13. python run_side.py run           verifies the lock, then writes aggregate results to
+                                     outputs/side_v1/run_<n>/ and a line per event to
+                                     outputs/side_v1/run_log.jsonl, always in that folder
+14. git status --short -uall outputs/side_v1            must list only the run log and the run folder's
+                                                        JSON, CSV and one figure
+15. git add outputs/side_v1 && git commit
+
+If the run crashes, read the last line of the run log:
+
+- "results_written": true counts as a run. Keep its folder; if a fix and another run follow, report both.
+- "results_written": false: no score was written, so it does not count as a run; report the crash.
+- only a "start" line (the process was killed): apply the same rule to results.json in the newest run folder.
+
+A fix after the lock always needs a new lock under a new tag name, in this order: fix; change LOCK_TAG
+in side/lock.py (affected-side-lock-2); python run_side.py lock; commit, with any changed tests; run the
+tests; tag the new name; push that tag; python run_side.py verify; python run_side.py run. LOCK_TAG is
+part of the locked code, so changing it after tagging does not work. A published tag is never moved.
 
 Every command decodes and prepares from the pictures; nothing is cached between commands.
 Reading the label spreadsheet needs ``openpyxl``, which ``requirements.txt`` does not list.
@@ -28,14 +57,12 @@ import io
 import json
 import os
 import sys
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
 import torch
 import torchvision
-from scipy.ndimage import binary_fill_holes
-from skimage.filters import threshold_otsu
 
 import side.main_test as main_test_module
 import side.measure as measure_module
@@ -49,9 +76,9 @@ from side.cohort import check_counts, read_cohort, read_sides
 from side.learned import run_learned, summarise
 from side.lock import LOCK_FILE, LOCK_TAG, log_event, verify_lock, write_lock
 from side.main_test import permutation_p, run_main_test, stratified_bootstrap
-from side.measure import SideData, measure_all
+from side.measure import SideData, breast_difference, measure_all, regional_temperatures, side_nuisance
 from side.planted import acceptance
-from side.prepare import PICTURE_W, Prepared, contact_sheet, prepare
+from side.prepare import PictureCheck, Prepared, contact_sheet, prepare, prepare_and_check
 from side.radiometric import decode_flir_jpeg
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +94,10 @@ N_BENIGN, N_BENIGN_LEFT = 82, 48
 N_REPEATS = 10
 N_PERM = 100_000
 RESULTS_FILE = 'results.json'
+SCORE_TEXT = "patient's left minus right, degC"
+ORIENTATION = ("left means the patient's left breast, which is in the right half of the picture; "
+               "y = 1 means the left breast is affected; hot_side score = " + SCORE_TEXT)
+UNUSUAL_MADS = 3   # `prepare` lists midlines and widths further than this many median absolute deviations
 
 
 # ---- inputs --------------------------------------------------------------------------------
@@ -93,17 +124,41 @@ def measure_pictures(pictures: Sequence[str], cohort: pd.DataFrame) -> SideData:
     return measure_all(items, cohort, build_trunk(pretrained=True))
 
 
-def edge_women(women: Sequence[str], pictures: Sequence[str]) -> List[str]:
-    """Women whose torso columns (the rule of side.prepare.prepare) include column 0 or 319."""
-    out = []
-    for w, p in zip(women, pictures):
-        temp = np.asarray(decode_flir_jpeg(p), dtype=np.float64)
-        mask = binary_fill_holes(temp > threshold_otsu(temp))
-        rows = slice(*prepare_module.TORSO_ROWS)
-        cols = np.flatnonzero(mask[rows].mean(axis=0) > prepare_module.TORSO_FRACTION)
-        if len(cols) and (cols[0] == 0 or cols[-1] == PICTURE_W - 1):
-            out.append(w)
-    return sorted(out)
+def check_pictures(women: Sequence[str]) -> Tuple[List[PictureCheck], Dict[str, str]]:
+    """Prepare and measure every picture, one at a time, without labels.
+
+    Returns the check numbers of every picture that could be prepared, and the reason for every
+    picture that could not be found, prepared or measured.
+    """
+    checks, failures = [], {}
+    for w in women:
+        try:
+            item, check = prepare_and_check(w, decode_flir_jpeg(list_pictures([w], DATA_DIR)[0]))
+            checks.append(check)
+            numbers = [*regional_temperatures(item), side_nuisance(item), [breast_difference(item)]]
+            if not np.isfinite(np.concatenate(numbers)).all():
+                raise ValueError(f'{w}: a measurement is not a finite number')
+        except ValueError as e:
+            failures[w] = str(e)
+    return checks, failures
+
+
+def _unusual(values: Sequence[float]) -> np.ndarray:
+    """True where a value is more than UNUSUAL_MADS median absolute deviations from the median."""
+    v = np.asarray(values, dtype=float)
+    distance = np.abs(v - np.median(v))
+    return distance > UNUSUAL_MADS * np.median(distance)
+
+
+def reasons_to_look(checks: Sequence[PictureCheck]) -> List[List[str]]:
+    """Per picture, why a person should look at it before the lock. It changes no picture."""
+    if not checks:
+        return []
+    midline, width = _unusual([c.mid_x for c in checks]), _unusual([c.torso_columns for c in checks])
+    return [[text for text, applies in (('filled background', c.filled_pixels > 0),
+                                        ('torso touches the picture edge', c.touches_edge),
+                                        ('midline', m), ('torso width', w)) if applies]
+            for c, m, w in zip(checks, midline, width)]
 
 
 # ---- helpers -------------------------------------------------------------------------------
@@ -138,12 +193,11 @@ def _default(fn, name):
 
 
 def _settings(n_repeats: int, epoch_grid: tuple, n_perm: int) -> dict:
-    """Every named constant that affects the results, read from where the code uses it.
-
-    Numbers written inside bilateral/ functions cannot be read here; the locked commit fixes them.
-    """
+    """The constants listed here, read from where the code uses them. The list is not complete:
+    the locked commit fixes everything else."""
     prep, meas = prepare_module, measure_module
     return {
+        'orientation': ORIENTATION,
         'n_perm': int(n_perm),
         'perm_seed': _default(permutation_p, 'seed'),
         'perm_tie_tolerance': main_test_module._TOL,
@@ -224,7 +278,7 @@ def _figure_bytes(hot: np.ndarray, y: np.ndarray, carcinoma: np.ndarray) -> byte
     fig, axes = plt.subplots(1, 2, figsize=(8, 4.2), sharey=True, facecolor='white')
     for ax, (title, grp) in zip(axes, (('Carcinoma', carcinoma), ('Benign', ~carcinoma))):
         data = [hot[grp & (y == 1)], hot[grp & (y == 0)]]
-        labels = [f'{side} affected\n(n = {len(d)})' for side, d in zip(('left', 'right'), data)]
+        labels = [f"Patient's {side} affected\n(n = {len(d)})" for side, d in zip(('left', 'right'), data)]
         ax.set_facecolor('white')
         ax.axhline(0.0, color='0.35', linewidth=0.6, zorder=1)
         bp = ax.boxplot(data, showfliers=False, widths=0.5, patch_artist=True, zorder=2)
@@ -236,7 +290,7 @@ def _figure_bytes(hot: np.ndarray, y: np.ndarray, carcinoma: np.ndarray) -> byte
         ax.set_xticklabels(labels)
         ax.set_title(title)
         ax.spines[['top', 'right']].set_visible(False)
-    axes[0].set_ylabel('Left minus right breast temperature (°C)')
+    axes[0].set_ylabel("Patient's left minus right breast temperature (°C)")
     fig.tight_layout()
     buf = io.BytesIO()
     fig.savefig(buf, format='png', dpi=150, facecolor='white')
@@ -247,7 +301,7 @@ def _figure_bytes(hot: np.ndarray, y: np.ndarray, carcinoma: np.ndarray) -> byte
 def _tables(main: dict, summary: dict) -> Dict[str, str]:
     """File name -> CSV text of the three aggregate tables."""
     main_rows = [(g, main[g]['n'], main[g]['auc'], main[g]['ci95'][0], main[g]['ci95'][1],
-                  main[g].get('p'), main[g].get('p_adjusted'), main[g].get('auc_adjusted'))
+                  main[g].get('p'), main[g].get('p_adjusted'), main[g].get('auc_adjusted'), SCORE_TEXT)
                  for g in ('carcinoma', 'benign', 'all')]
     model_rows = [(m, g, v[g]['auc'], v[g]['ci95'][0], v[g]['ci95'][1])
                   for m, v in summary['models'].items() for g in ('all', 'carcinoma')]
@@ -258,7 +312,7 @@ def _tables(main: dict, summary: dict) -> Dict[str, str]:
                               c['gated'], c['verdict'] if g == 'all' else None))
     return {
         'main_test.csv': _csv_text(('group', 'n', 'auc', 'ci_low', 'ci_high', 'p', 'p_adjusted',
-                                    'auc_adjusted'), main_rows),
+                                    'auc_adjusted', 'score'), main_rows),
         'models.csv': _csv_text(('model', 'group', 'auc', 'ci_low', 'ci_high'), model_rows),
         'comparisons.csv': _csv_text(('a', 'b', 'group', 'delta', 'ci_low', 'ci_high', 'gated',
                                       'verdict'), comp_rows),
@@ -341,15 +395,25 @@ def _inputs():
 
 
 def cmd_prepare(args) -> None:
-    cohort, pictures = _inputs()
-    items = prepare_pictures(list(cohort.index), pictures)
-    edge = edge_women(list(cohort.index), pictures)
+    checks, failures = check_pictures(list(read_cohort(XLSX).index))
+    reasons = reasons_to_look(checks)
+    listing = {c.woman: {'filled_pixels': c.filled_pixels, 'mid_x': c.mid_x, 'torso_columns': c.torso_columns,
+                         'touches_edge': c.touches_edge, 'look_at': why} for c, why in zip(checks, reasons)}
     private = os.path.join(args.out, 'private')
     os.makedirs(private, exist_ok=True)
-    with open(os.path.join(private, 'edge_check.json'), 'w') as f:
-        json.dump(edge, f, indent=2)
-    print(f'prepared {len(items)} pictures')
-    print('torso touches the picture edge: ' + (', '.join(edge) if edge else 'none'))
+    with open(os.path.join(private, 'picture_check.json'), 'w') as f:
+        json.dump({'women': listing, 'failures': failures}, f, indent=2)
+
+    print(f'{"woman":<10}{"filled":>8}{"midline":>9}{"width":>7}  edge')
+    for c in checks:
+        print(f'{c.woman:<10}{c.filled_pixels:>8}{c.mid_x:>9.1f}{c.torso_columns:>7}  {"yes" if c.touches_edge else "-"}')
+    flagged = [f'  {c.woman}: {", ".join(why)}' for c, why in zip(checks, reasons) if why]
+    print('\n'.join(['look at these pictures:', *flagged]) if flagged else 'look at these pictures: none')
+    good = sum(c.woman not in failures for c in checks)
+    print(f'prepared {good} pictures')
+    print('\n'.join(['failed:', *(f'  {why}' for why in failures.values())]) if failures else 'failed: none')
+    if failures:
+        raise SystemExit(1)
 
 
 def cmd_qc(args) -> None:
@@ -386,10 +450,32 @@ def cmd_rehearse(args) -> None:
 def cmd_lock(args) -> None:
     cohort, pictures = _inputs()
     write_lock(pictures, XLSX, WEIGHTS, out=os.path.join(ROOT, LOCK_FILE))
-    print(f'wrote {LOCK_FILE}. Next, by hand:\n'
-          f'  git add {LOCK_FILE} && git commit -m "lock: affected-side experiment"\n'
-          f'  git tag -a {LOCK_TAG} -m "affected-side lock"\n'
-          f'  git push origin HEAD {LOCK_TAG}')
+    print(f'wrote {LOCK_FILE}. Next, by hand, stopping at the first step that fails:\n'
+          '  git add side/ run_side.py\n'
+          '  git commit -m "lock: affected-side experiment"\n'
+          '  python -m pytest tests -q\n'
+          f'  git tag -a {LOCK_TAG} -m "Affected-side test fixed before side labels are joined to pictures"\n'
+          f'  git push origin {LOCK_TAG}\n'
+          '  python run_side.py verify')
+
+
+def cmd_verify(args) -> None:
+    """The lock check of `run` alone: no side is read and nothing is written."""
+    _, pictures = _inputs()
+    lock = verify_lock(ROOT, pictures, XLSX, WEIGHTS)
+    print(f'the lock holds\ntag {LOCK_TAG} at commit {lock.commit}\n{LOCK_FILE} sha256 {lock.lock_sha256}')
+
+
+def _headline(res: dict) -> str:
+    """The claim with its numbers and the two checks that always go beside it."""
+    c = res['main_test']['carcinoma']
+    shared = res['models']['shared_only']['all']
+    return '\n'.join([
+        res['main_test']['claim'],
+        f'cancer group: AUC {c["auc"]:.3f}, 95% interval {c["ci95"][0]:.3f} to {c["ci95"][1]:.3f}, p = {c["p"]:.5f}',
+        f'adjusted for breast size and position: AUC {c["auc_adjusted"]:.3f}, p = {c["p_adjusted"]:.5f}',
+        f'shared conditions alone (shared_only, all women): AUC {shared["auc"]:.3f}, '
+        f'95% interval {shared["ci95"][0]:.3f} to {shared["ci95"][1]:.3f}'])
 
 
 def cmd_run(args) -> None:
@@ -412,11 +498,13 @@ def cmd_run(args) -> None:
                   results_written=_results_written(run_dir))
         raise
     print(f'results written to {run_dir}')
-    print(res['main_test']['claim'])
+    print(_headline(res))
 
 
 COMMANDS = {'prepare': cmd_prepare, 'qc': cmd_qc, 'acceptance': cmd_acceptance,
-            'check-labels': cmd_check_labels, 'rehearse': cmd_rehearse, 'lock': cmd_lock, 'run': cmd_run}
+            'check-labels': cmd_check_labels, 'rehearse': cmd_rehearse, 'lock': cmd_lock,
+            'verify': cmd_verify, 'run': cmd_run}
+NO_OUT = ('verify', 'run')   # `verify` writes nothing; `run` writes to DEFAULT_OUT only
 
 
 def _resolve_out(out: str) -> str:
@@ -436,18 +524,30 @@ def _resolve_out(out: str) -> str:
         folder = parent
 
 
+def _run_out() -> str:
+    """ROOT/outputs/side_v1, the one place for the run log and the results; never a link to elsewhere."""
+    fixed = os.path.join(os.path.realpath(ROOT), DEFAULT_OUT)
+    if os.path.realpath(fixed) != fixed:
+        raise ValueError(f'{DEFAULT_OUT} must be a real folder in the repository, not a link')
+    return fixed
+
+
 def main(argv: Optional[Sequence[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='command', required=True)
     for name in COMMANDS:
         p = sub.add_parser(name)
-        p.add_argument('--out', default=DEFAULT_OUT, help='output folder: outputs/side_v1 (default) or a folder outside the repository; '
-                            'relative paths start at the repository root')
+        if name not in NO_OUT:
+            p.add_argument('--out', default=DEFAULT_OUT, help='output folder: outputs/side_v1 (default) or a folder outside the '
+                                'repository; relative paths start at the repository root')
         if name == 'rehearse':
             p.add_argument('--seed', type=int, default=0)
     args = ap.parse_args(argv)
     try:
-        args.out = _resolve_out(args.out)
+        if args.command == 'run':
+            args.out = _run_out()
+        elif args.command not in NO_OUT:
+            args.out = _resolve_out(args.out)
     except ValueError as e:
         ap.error(str(e))
     COMMANDS[args.command](args)

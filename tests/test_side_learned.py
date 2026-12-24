@@ -1,10 +1,14 @@
 import json
+from itertools import combinations
 
 import numpy as np
 import pytest
+import torch
 from side_helpers import planted_pairs, planted_side_data
 
-from side.learned import MODELS, _score_folds, fit_predict, run_learned, summarise, verdict
+import side.learned as learned
+from side.learned import COMPARISONS, MODELS, _score_folds, fit_predict, run_learned, summarise, verdict
+from side.odd_circuit import OddMirrorCircuit
 
 
 @pytest.mark.parametrize('model', list(MODELS))
@@ -33,7 +37,9 @@ def test_end_to_end_shapes_and_gate():
     d0, y0 = planted_side_data(effect=0.0); s0 = run_learned(d0, y0, n_repeats=1, epoch_grid=(2, 4))
     out0 = summarise(s0, y0, d0.carcinoma); assert out0['gate_open'] is False
     closed = 'not interpretable: the task was not learnable'
-    assert [c['verdict'] == closed for c in out0['comparisons']] == [False] * 2 + [True] * 5
+    assert [c['verdict'] for c in out0['comparisons']] == ['interval only'] * 2 + [closed] * 5
+    assert [c['verdict'] for c in out['comparisons']][:2] == ['interval only'] * 2
+    assert all(c['verdict'] in ('equivalent', 'different', 'no difference detected') for c in out['comparisons'][2:])
 
 
 def test_summary_is_plain_json_and_reports_intervals_only():
@@ -68,3 +74,66 @@ def test_run_learned_is_repeatable():
     assert set(a) == set(b)
     for k in a:
         assert np.array_equal(a[k], b[k]), k
+
+
+# ---- each named model is what its name says ----
+
+def test_every_seed_and_draw_of_a_model_gives_different_scores():
+    d, y = planted_side_data(effect=1.0)
+    strata = 2 * d.carcinoma.astype(int) + y
+    from bilateral.folds import repeated_folds
+    s = _score_folds(d, y, strata, [repeated_folds(strata, 1, 5)[0][:1]], (2, 4))
+    for name, n_seeds in MODELS.items():
+        assert s[name].shape[1] == n_seeds
+        for i, j in combinations(range(n_seeds), 2):
+            assert not np.allclose(s[name][0, i], s[name][0, j]), (name, i, j)
+
+
+def _circuit_used(monkeypatch, model, seed):
+    used = []
+    real = learned._circuit_features
+    monkeypatch.setattr(learned, '_circuit_features', lambda c, aL, aR: used.append(c) or real(c, aL, aR))
+    tr, te, y = planted_pairs(60, 8)
+    fit_predict(model, tr, y, y, te, seed, epoch_grid=(2, 4))
+    assert len(used) == 2 and used[0] is used[1]   # training and test women pass through the same circuit
+    return used[0]
+
+
+@pytest.mark.parametrize('model, entangled, trained', [
+    ('odd_circuit_trained', True, True), ('odd_circuit_noent', False, True), ('odd_circuit_frozen', True, False)])
+def test_each_circuit_variant_is_what_its_name_says(monkeypatch, model, entangled, trained):
+    for seed in (0, 1):
+        circuit = _circuit_used(monkeypatch, model, seed)
+        assert (circuit.gamma is not None) is entangled
+        start = OddMirrorCircuit(seed, entangled)
+        assert torch.equal(circuit.omega, start.omega) is not trained
+        assert torch.equal(circuit.scales, start.scales) is not trained
+        if entangled:
+            assert torch.equal(circuit.gamma, start.gamma) is not trained
+
+
+def test_outer_folds_keep_the_share_of_every_lesion_type_and_side(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(learned, '_score_folds', lambda d, y, strata, folds, grid: seen.update(folds=folds) or {})
+    d, y = planted_side_data(effect=1.0)
+    run_learned(d, y, n_repeats=3)
+    group = 2 * d.carcinoma.astype(int) + y
+    total = np.bincount(group, minlength=4)
+    assert [len(splits) for splits in seen['folds']] == [5] * 3
+    for splits in seen['folds']:
+        for tr, te in splits:
+            assert (np.abs(np.bincount(group[te], minlength=4) - total / 5) < 1).all()
+            assert sorted(np.r_[tr, te]) == list(range(117))
+
+
+def test_a_comparison_is_the_first_model_minus_the_second():
+    rng = np.random.default_rng(0); d, y = planted_side_data(effect=1.0)
+    names = sorted({m for pair in COMPARISONS for m in pair} | {'odd_classical'})
+    scores = {m: rng.normal(size=(2, 1, 117)) + 0.3 * k * y for k, m in enumerate(names)}   # a different AUC each
+    out = summarise(scores, y, d.carcinoma)
+    assert [(c['a'], c['b']) for c in out['comparisons']] == COMPARISONS
+    for c in out['comparisons']:
+        for key in ('all', 'carcinoma'):
+            want = out['models'][c['a']][key]['auc'] - out['models'][c['b']][key]['auc']
+            assert abs(want) > 0.005 and c[key]['delta'] == pytest.approx(want, abs=1e-9), (c['a'], c['b'], key)
+            assert c[key]['ci95'][0] < want < c[key]['ci95'][1]

@@ -2,9 +2,11 @@ import numpy as np
 import pytest
 import torch
 from sklearn.metrics import roc_auc_score
+from torch.nn import functional as F
 
 from bilateral.circuit import MirrorPairCircuit
-from side.odd_circuit import OddMirrorCircuit, train_odd_circuit
+from bilateral.folds import inner_folds
+from side.odd_circuit import OddMirrorCircuit, _fit, train_odd_circuit
 from side.odd_models import fit_odd_readout
 
 
@@ -74,3 +76,22 @@ def test_mirrored_training_data_gives_the_same_circuit():
     c1 = train_odd_circuit(a, b, y, y, 0, True, epoch_grid=(5, 10))
     c2 = train_odd_circuit(b, a, 1 - y, y, 0, True, epoch_grid=(5, 10))
     assert all(torch.allclose(p, q, atol=1e-4) for p, q in zip(c1.parameters(), c2.parameters()))
+
+@pytest.mark.parametrize('learnable, longest_wins', [(True, True), (False, False)])
+def test_the_epoch_count_with_the_lowest_held_out_loss_is_used(learnable, longest_wins):
+    a, b, y = _data()
+    if not learnable:   # labels unrelated to the pictures: more training only makes held-out loss worse
+        a, b = torch.randn(2, 40, 4, generator=torch.Generator().manual_seed(1))
+    grid = (2, 10, 60); yt = torch.as_tensor(y, dtype=a.dtype); held_out = {e: [] for e in grid}
+    for tr, va in inner_folds(y, 3, 0):
+        def record(epoch, circuit, head, va=va):
+            if epoch in grid:
+                with torch.no_grad():
+                    z = head(circuit(a[va], b[va])).squeeze(-1)
+                    held_out[epoch].append(float(F.binary_cross_entropy_with_logits(z, yt[va])))
+        _fit(a, b, yt, tr, 0, True, max(grid), 0.05, record)
+    mean = {e: np.mean(v) for e, v in held_out.items()}; best = min(mean, key=mean.get)
+    assert (best == max(grid)) is longest_wins and best != max(mean, key=mean.get)
+    want = _fit(a, b, yt, np.arange(40), 0, True, best, 0.05)
+    got = train_odd_circuit(a, b, y, y, 0, True, epoch_grid=grid)
+    assert all(torch.equal(p, q) for p, q in zip(got.parameters(), want.parameters()))
