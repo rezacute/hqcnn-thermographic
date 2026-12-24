@@ -164,7 +164,7 @@ def test_contact_sheet_never_shows_a_diagnosis(tmp_path):
 - Mask: `temp > threshold_otsu(temp)`, then `binary_fill_holes`. (Replaced in Task 11 on 2026-12-25 by the outline in `side/outline.py`; see the design, pipeline step 2.)
 - Midline: columns whose mask mean over rows 60–219 exceeds 0.5; `mid_x = (first + last + 1) / 2`. Fewer than 100 such columns, or a half-width `h = min(mid_x, 320 − mid_x, 140)` below 80, raises `ValueError` with the woman's ID.
 - Crop rows 10–239 and `mid_x ± h`; resize temperature bilinearly to 224×224, and the mask the same way, keeping values above 0.5.
-- `background`: mean of non-mask pixels on each side of `mid_x` in the original picture. If either side has fewer than 50, both values are the mean over all non-mask pixels.
+- `background`: mean of the pixels outside the mask, on each side of `mid_x` in the original picture, that are at most 2 °C warmer than the estimated local wall. If either side has fewer than 50, both values are the mean over all such pixels.
 - `mirror`: flip `temp` and `mask`, swap `background`, `mid_x → 320 − mid_x`.
 - `breast_region`: rows 70–179, where a pixel and its mirror are both tissue.
 - `contact_sheet`: 12 women per PNG, each with mask outline, midline and region outline, titled with the ID only.
@@ -648,9 +648,11 @@ Expected: `prepared 117 pictures`, `failed: none`; 10 contact sheets. If any pic
 
 Below that it lists the pictures to look at, with the reason: any such wall pixel, edge contact, or a midline or width more than 3 median absolute deviations from the cohort median. Then it lists every picture that failed, not only the first. The listing changes no picture.
 
-The first check, on 2026-12-25, found that the Otsu mask cut cool breast skin in about 20 women. The outline was replaced (`side/outline.py`), so this step is repeated from the start with the new rule. Three small flaws are known and stay: IIR0070 (chair strip), IIR0117 (ECG leads and cloth), IIR0035 (edge pixels).
+The first check, on 2026-12-25, found that the Otsu mask cut cool breast skin in about 20 women. The outline was replaced (`side/outline.py`), so this step is repeated from the start with the new rule. Four flaws are known and stay: IIR0070 (chair strip), IIR0117 (ECG leads and cloth), IIR0035 (edge pixels) and IIR0046 (one arm down: the outer part of one breast with its nipple is not measured, and the upper arm is inside the region).
 
-Look at every sheet, and at the listed women with extra care. List each woman whose midline is visibly off the breastbone, whose mask misses part of a breast, or whose region includes wall. Included wall and off-centre midlines are decided here, and only here: either keep the rule or change it. Dropping cool pixels automatically could remove a genuinely cooler breast. Fix by changing the general rule, never one woman's numbers, and repeat. If a picture cannot be prepared, stop and ask the owner. Give the owner the sheet paths, the list and each decision with its reason.
+Look at every sheet, and at the listed women with extra care. Four midlines are visibly off the breastbone, but the listing never names them for that reason: IIR0019 and IIR0037 (about 12 to 15 of 224 columns), IIR0035 and IIR0118 (about 8 or 9). Give the owner an explicit decision on these four by name. Keeping the rule is defensible, because no simple general rule finds the breastbone.
+
+List each woman whose midline is visibly off the breastbone, whose mask misses part of a breast, or whose region includes wall. Included wall and off-centre midlines are decided here, and only here: either keep the rule or change it. Dropping cool pixels automatically could remove a genuinely cooler breast. Fix by changing the general rule, never one woman's numbers, and repeat. If a picture cannot be prepared, stop and ask the owner. Give the owner the sheet paths, the list and each decision with its reason.
 
 - [ ] **Step 2: Acceptance** — `python run_side.py acceptance`. Expected: `detected_at_0_3` at least 0.80, `false_alarms` at most 0.07, `passed: true`. If not, the command prints `acceptance failed: do not lock; stop and report to the owner` and exits with an error.
 
@@ -710,4 +712,4 @@ OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python run_side.py run
 
 - [ ] **Step 3: Commit** — `git add outputs/side_v1 && git commit -m "results(side): locked affected-side test on 117 women"`
 
-- [ ] **Step 4: Report to the owner** the claim sentence exactly as written in `results.json`, the cancer-group AUC with interval, p and adjusted p, the natural offset, the `shared_only` AUC and interval, whether the gate opened, and the comparison verdicts with the limits stated in the design ("different" is descriptive only; the two ungated comparisons are intervals only). A null result is reported as plainly as a positive one.
+- [ ] **Step 4: Report to the owner** the claim sentence exactly as written in `results.json`, followed by the shared-conditions sentence stored there, if there is one, the cancer-group AUC with interval, p and adjusted p, the natural offset, the `shared_only` AUC and interval, whether the gate opened, and the comparison verdicts with the limits stated in the design ("different" is descriptive only; the two ungated comparisons are intervals only). A null result is reported as plainly as a positive one.

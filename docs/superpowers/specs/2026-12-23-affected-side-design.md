@@ -1,6 +1,6 @@
 # Design: which breast is affected, and the reframed paper
 
-Status: approved by the owner on 2026-12-23, including the changed main test and publishing the lock tag. No image has been compared with a side label. Only the planted-warmth checks below have been run. Changes made after that approval are listed in the last section and still need the owner's confirmation.
+Status: approved by the owner on 2026-12-23, including the changed main test and publishing the lock tag. No image has been compared with a side label. Only the planted-warmth checks below, the first label-blind picture check and the comparison of outline methods that followed it have been run. Changes made after that approval are listed in the last section and still need the owner's confirmation.
 
 ## Intent
 
@@ -74,7 +74,7 @@ The owner chose A, with the reframed paper alongside it.
 - **Interval:** 95% bootstrap, resampling women within side.
 - All 117 together are reported without a test, because a pass there could come from the cancers alone.
 
-**Why not the first draft's test.** The owner first approved a learned model on all 117 women. Before any side label was opened, artificial warm areas were planted on random sides of the real pictures in 35 randomly chosen women. The numbers are the average AUC in those 35 and the share of runs reaching p < 0.05. **The table was made with the earlier mask** (Otsu threshold with holes filled), which was replaced on 2026-12-25; the acceptance check before the lock repeats the 0 and 0.3 °C whole-breast rows for `hot_side` with the final outline.
+**Why not the first draft's test.** The owner first approved a learned model on all 117 women. Before any side label was opened, artificial warm areas were planted on random sides of the real pictures in 35 randomly chosen women. The numbers are the average AUC in those 35 and the share of runs reaching p < 0.05. **The table was made with the earlier mask** (Otsu threshold with holes filled), which was replaced on 2026-12-25; the acceptance check before the lock repeats, for `hot_side` with the final outline, the share of runs reaching p < 0.05 at 0 and 0.3 °C whole-breast warmth. It does not repeat the AUC.
 
 | Planted warmth | `hot_side` | Learned, 4 regional temperatures | Learned, 256 network features (first draft) |
 |---|---|---|---|
@@ -121,9 +121,10 @@ Two checks are always printed beside the claim:
 
 - **How it works.** The local wall temperature is a plane fitted to smooth, cool areas at the picture border. Areas that are certainly wall and certainly body are marked, and a watershed puts the line between them on the strongest temperature edge. An area that is warmer than the wall and parted from the body by soft shading only is given back to the body. It runs on the picture and on its mirror image, so flipping a picture flips the outline exactly.
 - **How it was chosen.** Three methods were drawn on all 117 pictures. Three judges who did not know which method was which looked at outline quality only, and all three chose this one. No left-right temperature difference was computed while choosing, and no side label was read.
-- **Stability.** Adding 2 °C to the whole picture changes no pixel. Warming one side by 0.3 °C let the Otsu outline grow on the warmed side by more than 100 pixels in 37 women. The new outline changes by at most 80 pixels in the rows of the breasts. In one woman (IIR0119) smooth cool skin at the picture edge was close to being taken for the wall. A guard now leaves out such an area when only soft shading parts it from warm skin. The guard changes no pixel in any of the 117 real outlines.
-- **When it fails.** Without a wall or a body it stops and names the woman. It never goes back to the Otsu outline. The two weaker rules it may use when little wall or little certain body is visible are written in the module.
-- **Known small flaws, left as they are.** IIR0070: a strip of the chair is inside. IIR0117: ECG leads, and a strip of cloth. IIR0035: a few pixels at the edge. No outline is edited by hand.
+- **Stability.** Adding 2 °C to the whole picture changes no pixel. Warming one side by 0.3 °C let the Otsu outline grow on the warmed side by more than 100 pixels in the rows of the breasts in 32 women (37 of 234 cases, each side warmed in turn). The new outline changes by at most 80 pixels in those rows. Outside them it can change by up to about 1,300 pixels (IIR0043). In one woman (IIR0119) smooth cool skin at the picture edge was close to being taken for the wall. A guard now leaves out such an area when only soft shading parts it from warm skin. The guard changes no pixel in any of the 117 real outlines.
+- **When it fails.** Without a wall or a body it stops and names the woman. It never goes back to the Otsu outline. The weaker rules it may use when little wall or little certain body is visible (two for the wall, one for the body) are written in the module.
+- **Known small flaws, left as they are.** IIR0070: a strip of the chair is inside. IIR0117: ECG leads, and a strip of cloth. IIR0035: a few pixels at the edge. IIR0046: the outline is right, but one arm is down. In the lower rows the outer part of one breast, with its nipple, is not measured, because its mirror pixels are wall. In the upper rows the upper arm is inside the breast region. No outline is edited by hand.
+- **Off-centre midlines.** The midline is halfway between the torso edges, which is not the breastbone when a woman stands slightly turned. By eye it is about 12 to 15 columns off (of 224) in IIR0019 and IIR0037, and about 8 or 9 in IIR0035 and IIR0118. The automatic listing does not flag these midlines, because they lie near the picture centre. They are decided by name at the repeated label-blind check; no midline is corrected by hand.
 
 Swapping the breasts therefore turns the probability *p* into exactly 1 − *p*, so a learned model has no built-in preference for a side.
 
@@ -151,8 +152,8 @@ For each region, c is the common part (centred and scaled on training women) and
 
 ### Controls
 
-- `side_nuisance`: left-minus-right tissue area, left-minus-right torso width at five heights, midline offset from the picture centre, and left-minus-right background temperature.
-- `shared_only`: class-weighted logistic regression, with an intercept, predicting the side from age, weight, height, the listed temperature, torso mean temperature, background temperature and ID order.
+- `side_nuisance`: left-minus-right tissue area, left-minus-right torso width at five heights, midline offset from the picture centre, and left-minus-right background temperature. The background is everything outside the outline that is at most 2 °C warmer than the estimated local wall. This leaves out neck or face skin that is not joined to the outline, warmed clothes and the blurred rim of the body.
+- `shared_only`: class-weighted logistic regression, with an intercept, predicting the side from age, weight, height, the listed temperature, torso mean temperature, background temperature (the same background, mean of both sides) and ID order.
 
 ## Secondary comparisons
 
@@ -256,13 +257,13 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 
 ## Changes after approval (2026-12-25), to be confirmed by the owner before the lock
 
-These came from the review of the finished code and from simulations on invented data. No side label was compared with a picture.
+These came from the review of the finished code, from simulations on invented data and, for items 15, 16 and 18, from the first label-blind check of the real pictures and the comparison of outline methods that followed it. No side label was compared with a picture.
 
 1. The plain claim needs the adjusted test to pass in the same direction (adjusted p below 0.05 and adjusted AUC above 0.5).
 2. For `shared_only`, only an interval wholly above 0.5 counts as evidence. For the learned models such an interval is descriptive only, because it appears on pure noise in about 16% of cohorts for the trained circuit and 10% without coupling (98 cohorts), and 3% for `odd_classical` (1,000 cohorts); only `odd_classical`, through the gate, decides whether the task was learnable. About 10 to 17% of intervals fall wholly below 0.5 on pure noise.
 3. `region_linear` against `hot_side` and against `diff_full` is reported as 'interval only', without a verdict.
 4. The word "different", which the code uses when an interval excludes zero, is now defined and is descriptive only. The simulated reliability of the gated verdicts is stated.
-5. The list of what was seen before the lock includes the preparation listing and the acceptance and rehearsal outputs on real pictures, with the spread by lesion type.
+5. The list of what was seen before the lock includes the preparation listing and the acceptance and rehearsal outputs on real pictures, with the spread by lesion type. It also includes the outlines of three mask methods on all 117 pictures, also with planted warmth.
 6. Possible wall inside the outline (at first: filled-in background) and off-centre midlines are listed and decided at the label-blind check, not dropped by an automatic rule.
 7. Preparation rules do not change once the first rehearsal has been looked at.
 8. A crash counts as a run once `results.json` was written.
@@ -272,6 +273,7 @@ These came from the review of the finished code and from simulations on invented
 12. `shared_only` is judged on all 117 women; its result for the 35 is description. If its interval is wholly above 0.5, "not explained by the shared conditions we could measure" is not used and the claim is followed by "shared conditions also predict the side in this cohort". The natural offset is always stated.
 13. The benign step runs only if the main test passes with an AUC above 0.5. Its result is described with the same three outcomes, as a second step, without the size-and-position adjustment.
 14. The outside-proof paragraph now says that the first tag push was approved on 2026-12-23 and that the runner requires it. A tag for a later lock needs a new approval.
-15. The body outline is no longer an Otsu threshold with holes filled, which cut cool breast skin in about 20 women. It is a seeded watershed that follows the temperature edges, chosen by three blind judges on outline quality only, plus a guard against taking smooth cool skin for the wall. The planted-warmth table and the natural left-right difference in this document were made with the earlier mask. Known small flaws stay: IIR0070, IIR0117 and IIR0035.
+15. The body outline is no longer an Otsu threshold with holes filled, which cut cool breast skin in about 20 women. It is a seeded watershed that follows the temperature edges, chosen by three blind judges on outline quality only, plus a guard against taking smooth cool skin for the wall. The planted-warmth table and the natural left-right difference in this document were made with the earlier mask. Known flaws stay: IIR0070, IIR0117, IIR0035 and IIR0046. Four off-centre midlines (IIR0019, IIR0037, IIR0035, IIR0118) are decided by name at the repeated check.
 16. `prepare` lists breast-region pixels no warmer than the estimated local wall plus 0.3 °C, instead of pixels that were tissue only because holes were filled. Inside the body the wall temperature is an estimate from the visible wall, so cool skin can be listed too.
 17. `results.json` stores the AUC and interval on which the shared conditions are judged, with the fixed sentence when the claim says that the breast with cancer tends to be the warmer one. `run` prints that sentence and the natural offset (mean and SD).
+18. The background temperature leaves out anything outside the outline that is more than 2 °C warmer than the estimated local wall. The Otsu mask contained all warm pixels; the new outline keeps only the connected body, so neck skin behind a collar would have counted as background. The rule moves the background mean of one picture side by 0.06 °C in the median woman and 0.39 °C at most. It affects only one `side_nuisance` variable and one `shared_only` variable, not the main score, the regions or the network features.
