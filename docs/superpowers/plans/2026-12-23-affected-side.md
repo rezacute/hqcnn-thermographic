@@ -629,42 +629,78 @@ def test_a_crash_is_logged(monkeypatch, tmp_path):
 
 **Files:**
 - Create (generated): `side/lock.json`
-- Possibly modify: the preparation numbers in `side/prepare.py`
+- Possibly modify: the preparation rules in `side/prepare.py`, with their tests
 
 - [ ] **Step 1: Prepare and inspect**
 
 Run: `python run_side.py prepare && python run_side.py qc`
-Expected: 117 women prepared; 10 contact sheets. Look at every sheet. List each woman whose midline is visibly off the breastbone or whose mask misses part of a breast. Fix by changing the general rule, never one woman's numbers, and repeat. If a picture cannot be prepared, stop and ask the owner. Give the owner the sheet paths.
+Expected: `prepared 117 pictures`, `failed: none`; 10 contact sheets.
+
+`prepare` uses no labels. It prints one line per woman and saves the same to `outputs/side_v1/private/picture_check.json`:
+
+- `filled`: pixels in the breast region, either side, that count as tissue only because holes are filled (background enclosed by an arm, for example);
+- `midline`: its column in the 320-wide picture, where 160 is the centre;
+- `width`: first to last torso column;
+- `edge`: whether the torso touches the picture edge.
+
+Below that it lists the pictures to look at, with the reason: any filled pixel, edge contact, or a midline or width more than 3 median absolute deviations from the cohort median. Then it lists every picture that failed, not only the first. The listing changes no picture.
+
+Look at every sheet, and at the listed women with extra care. List each woman whose midline is visibly off the breastbone, whose mask misses part of a breast, or whose region includes background. Included background and off-centre midlines are decided here, and only here: either keep the rule or change it. Dropping cool pixels automatically could remove a genuinely cooler breast. Fix by changing the general rule, never one woman's numbers, and repeat. If a picture cannot be prepared, stop and ask the owner. Give the owner the sheet paths, the list and each decision with its reason.
 
 - [ ] **Step 2: Acceptance** — `python run_side.py acceptance`. Expected: `detected_at_0_3` at least 0.80, `false_alarms` at most 0.07, `passed: True`. If not, stop and report.
 
 - [ ] **Step 3: Label counts only** — `python run_side.py check-labels`. Expected: 17, 18, 48, 34.
 
-- [ ] **Step 4: Rehearse** — `python run_side.py rehearse --seed 1` and `--seed 2`. Expected: both finish and write every file. Record the run time. The p-values mean nothing here.
+- [ ] **Step 4: Rehearse** — `python run_side.py rehearse --seed 1` and `--seed 2`. Expected: both finish and write every file. Record the run time. The p-values mean nothing here. Preparation rules do not change once the first rehearsal has been looked at.
 
 - [ ] **Step 5: Lock and publish the tag**
 
+First, the owner confirms the section "Changes after approval" at the end of the design. Then run these one at a time and stop at the first that fails:
+
 ```bash
 python run_side.py lock
-git add side/lock.json side/prepare.py && git commit -m "chore(side): lock the affected-side test"
+git add side/ run_side.py                            # add changed tests by name, if Step 1 changed any
+git commit -m "lock: affected-side experiment"
 python -m pytest tests -q
 git log --oneline HEAD -- '*asymmetry_maps.png'      # expected: no output
 git tag -a affected-side-lock -m "Affected-side test fixed before side labels are joined to pictures"
-git push origin affected-side-lock
+git push origin affected-side-lock                   # the tag only
+python run_side.py verify
 ```
 
-Expected: all tests pass, and `git ls-remote origin affected-side-lock` shows the tag. The owner approved this push on 2026-12-23. The branch itself is not pushed.
+Expected: all tests pass, and `verify` prints `the lock holds` with the tag and its commit. `verify` reads no side label and logs nothing; never use `run` to test the lock. The owner approved this push on 2026-12-23. The branch itself is not pushed.
 
 ---
 
 ### Task 12: The one real run
 
-- [ ] **Step 1: Run** — `python run_side.py run`. Expected: lock verified, `outputs/side_v1/run_1/` written, log shows `start` then `scored`.
+- [ ] **Step 1: Run** — `python run_side.py run`. Expected: lock verified, `outputs/side_v1/run_1/` written, log shows `start` then `scored`, and the claim is printed with its two checks.
 
-If it crashes before `scored`, fix the cause, re-lock with a new tag `affected-side-lock-2`, and say so in the report. If a plain bug is found after `scored`, keep `run_1`, fix, re-lock, and report both runs.
+If it crashes, read the last line of `outputs/side_v1/run_log.jsonl`:
 
-- [ ] **Step 2: Check** — `results.json` names the lock commit; `git status --short outputs/side_v1` lists only the run log and the run folder's JSON, CSV and one figure.
+- `"results_written": true` counts as a run. Keep its folder; if a fix and another run follow, report both.
+- `"results_written": false` does not count as a run. Report the crash.
+- Only a `start` line (the process was killed): apply the same rule to `results.json` in the newest run folder.
+
+If a plain bug is found after `scored`, keep `run_1`, fix, re-lock, and report both runs.
+
+**Re-lock.** Every fix after the lock needs a new lock under a new tag name, in exactly this order. `LOCK_TAG` is part of the locked code, so it must change before the commit that is tagged. A published tag is never moved or reused.
+
+```bash
+# 1. make the fix, with its test
+# 2. in side/lock.py set LOCK_TAG = 'affected-side-lock-2'
+python run_side.py lock
+git add side/ run_side.py                            # and every changed test, by name
+git commit -m "lock: affected-side experiment, second lock"
+python -m pytest tests -q
+git tag -a affected-side-lock-2 -m "Affected-side test fixed before side labels are joined to pictures"
+git push origin affected-side-lock-2                 # the tag only
+python run_side.py verify
+python run_side.py run
+```
+
+- [ ] **Step 2: Check** — `results.json` names the lock commit; `git status --short -uall outputs/side_v1` lists only the run log and the run folder's JSON, CSV and one figure.
 
 - [ ] **Step 3: Commit** — `git add outputs/side_v1 && git commit -m "results(side): locked affected-side test on 117 women"`
 
-- [ ] **Step 4: Report to the owner** the claim sentence exactly as written in `results.json`, the cancer-group AUC with interval, p and adjusted p, the natural offset, the `shared_only` AUC and interval, whether the gate opened, and the comparison verdicts. A null result is reported as plainly as a positive one.
+- [ ] **Step 4: Report to the owner** the claim sentence exactly as written in `results.json`, the cancer-group AUC with interval, p and adjusted p, the natural offset, the `shared_only` AUC and interval, whether the gate opened, and the comparison verdicts with the limits stated in the design ("different" is descriptive only; the two ungated comparisons are intervals only). A null result is reported as plainly as a positive one.

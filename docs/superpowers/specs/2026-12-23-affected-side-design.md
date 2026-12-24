@@ -1,6 +1,6 @@
 # Design: which breast is affected, and the reframed paper
 
-Status: approved by the owner on 2026-12-23, including the changed main test and publishing the lock tag. No image has been compared with a side label. Only the planted-warmth checks below have been run.
+Status: approved by the owner on 2026-12-23, including the changed main test and publishing the lock tag. No image has been compared with a side label. Only the planted-warmth checks below have been run. Changes made after that approval are listed in the last section and still need the owner's confirmation.
 
 ## Intent
 
@@ -97,8 +97,10 @@ The whole-breast rows favour `hot_side`, because the planted area matches the me
 
 Two checks are always printed beside the claim:
 
-1. **Breast size and position.** The left-right temperature difference is adjusted for the `side_nuisance` variables, using a fit across all 117 women that never sees side labels, and retested. If the adjusted p is 0.05 or more, the claim adds "which may reflect breast size or position".
-2. **Shared conditions.** A shared condition can only imitate this result if two things hold: it predicts the side, and women have a consistent natural left-right offset for it to act on. That offset is close to zero here (0.03 °C). `shared_only` measures the first part, and its AUC and interval are stated. The wording is "not explained by the shared conditions we could measure", never "cannot be explained".
+1. **Breast size and position.** The left-right temperature difference is adjusted for the `side_nuisance` variables, using a fit across all 117 women that never sees side labels, and retested. The plain claim needs the adjusted test to pass in the same direction: adjusted p below 0.05 and adjusted AUC above 0.5. If either fails, the claim adds "which may reflect breast size or position".
+2. **Shared conditions.** A shared condition can only imitate this result if two things hold: it predicts the side, and women have a consistent natural left-right offset for it to act on. That offset is close to zero here (0.03 °C). `shared_only` measures the first part, and its AUC and interval are stated. Only an interval wholly above 0.5 counts as evidence that shared conditions predict the side. The wording is "not explained by the shared conditions we could measure", never "cannot be explained".
+
+The same reading applies to every learned model: only an interval wholly above 0.5 counts. In simulations on pure noise, about 10 to 17% of these intervals fall wholly below 0.5. That is a known artefact of cross-validation and is reported as such, not as a finding.
 
 ## Pipeline
 
@@ -138,7 +140,7 @@ For each region, c is the common part (centred and scaled on training women) and
 ### Controls
 
 - `side_nuisance`: left-minus-right tissue area, left-minus-right torso width at five heights, midline offset from the picture centre, and left-minus-right background temperature.
-- `shared_only`: ordinary logistic regression, with an intercept, predicting the side from age, weight, height, the listed temperature, torso mean temperature, background temperature and ID order.
+- `shared_only`: class-weighted logistic regression, with an intercept, predicting the side from age, weight, height, the listed temperature, torso mean temperature, background temperature and ID order.
 
 ## Secondary comparisons
 
@@ -148,28 +150,44 @@ Fixed now, with paired bootstrap intervals, not corrected for multiplicity, and 
 2. `odd_circuit_trained` against `odd_classical`, `odd_fourier_full`, `odd_circuit_noent` and `odd_circuit_frozen`.
 3. `odd_circuit_frozen` against `odd_fourier`.
 
+**Comparison 1 gets no verdict.** Its two entries are not gated, so they are reported as 'interval only': the AUC difference and its interval, with no word such as "different". In simulations on pure noise their intervals excluded zero in 26% (`hot_side`) and 19% (`diff_full`) of cohorts instead of 5%, so a verdict would often be false when nothing can be learned.
+
 **Gate.** Comparisons 2 and 3 are judged on all 117 women, and only if `odd_classical` has a 95% interval above 0.5 there. If it does not, the models are all near chance and comparing them says nothing; the paper then says this task could not test the circuit.
 
-Two models are called **equivalent** only if the whole 95% interval of their AUC difference lies within ±0.05. Otherwise the wording is "no difference detected". With 117 women that may well be the outcome. The expectation is parity between the circuit and its classical matches.
+Two models are called **equivalent** only if the whole 95% interval of their AUC difference lies within ±0.05. If it does not, and the interval excludes zero, the word is "different", with the limits below. Otherwise the wording is "no difference detected". With 117 women that may well be the outcome. The expectation is parity between the circuit and its classical matches.
+
+**How far the gated verdicts can be trusted.** The paired intervals resample women but keep the cross-validated scores fixed, so they are too narrow. This was measured before the lock on invented cohorts with the real group sizes: about 98 cohorts each for no effect and for a purely linear side effect of 0.2, 0.3 and 0.5 °C, plus 1,000 more noise cohorts for the gate and comparison 1.
+
+| | No effect | 0.2 °C | 0.3 °C | 0.5 °C |
+|---|---|---|---|---|
+| Gate opens | 3.1% | 98% | 100% | 100% |
+| Real coverage of the 95% intervals, five gated comparisons together | 79% | 86% | 90% | 92% |
+| "Different" although the average difference is within about 0.015 of zero | – | 16–25% | 0–8% | 0–8% |
+| Trained circuit called "different" from `odd_classical`, average difference below zero | – | 58% | 56% | 20% |
+
+- **"Different" is descriptive only.** It is never reported as a significant result, or as evidence of a quantum or non-linear mechanism. With a purely linear effect the trained circuit was still often called different from, and worse than, `odd_classical`. That reflects how well each model learns from 117 women.
+- **"Equivalent" can mostly be trusted.** It never appeared for a gated comparison whose average difference was beyond 0.05 (0 of 387 verdicts). It can be wrong when the true difference is close to the margin, and at 0.2 °C it was often missed for models that are truly close.
+- **When the gate opens by luck** (38 noise cohorts), it favours `odd_classical`: 53% of those cohorts called the trained circuit "different", always worse, and "equivalent" appeared in up to 24%.
+- **Limits:** each rate carries 2–5 points of simulation error (6–8 for the 38 cohorts). One correlation structure was assumed, with the same effect in all four regions and in cancer and benign cases.
 
 ## Locking the test
 
 1. Build and test everything on synthetic pictures, and repeat the planted-warmth test with the finished code. It must detect 0.3 °C whole-breast warmth in at least 80% of runs, and give false alarms in no more than 7% of runs with nothing planted.
-2. Run the label-blind quality check and fix preparation.
+2. Run the label-blind quality check and fix preparation. Background filled in as tissue and off-centre midlines are listed, looked at and decided here.
 3. Check the label file alone: 35, 82 and 117 women, with the side counts above.
-4. Rehearse the full run on the real pictures with shuffled sides.
+4. Rehearse the full run on the real pictures with shuffled sides. Preparation rules do not change once the first rehearsal has been looked at.
 5. Commit and tag the lock. The lock file records hashes of the pictures, label file and network weights, and the package versions.
 6. The runner joins side labels to images only if the code matches the tag, no untracked Python files are present, and every hash matches. Each start is appended to a run log that is committed with the results.
 
 **After the lock:**
 
-- A crash before any score is written does not count as a run.
+- A crash counts as a run once `results.json` was written: its folder is kept, and if another run follows, both are reported. A crash before that does not count as a run, but is reported.
 - A plain bug found after scores exist may be fixed, but both sets of results are reported.
 - Any other change is reported as exploratory.
 
 **Outside proof.** A local tag can be changed, so on its own it convinces nobody else. Pushing the tag to the public repository before the run gives an outside timestamp. This is recommended and needs the owner's approval.
 
-**Already seen before the lock:** counts of labels by side and lesion type; 12 randomly chosen anterior pictures without their side; temperature ranges and the spread of left-right differences without labels; the planted-warmth tests above. Older scripts in this repository default to this dataset with the faulty folders; whether they were ever run on it is not recorded.
+**Already seen before the lock:** counts of labels by side and lesion type; 12 randomly chosen anterior pictures without their side; temperature ranges and the spread of left-right differences without labels; the planted-warmth tests above. The steps before the lock add to this: all 117 anterior pictures and their preparation listing, and the acceptance and rehearsal outputs on the real pictures. The rehearsal outputs show the spread of left-right differences separately for cancers and benign lesions; their sides are shuffled, so they do not show which side is affected. Older scripts in this repository default to this dataset with the faulty folders; whether they were ever run on it is not recorded.
 
 ## The reframed paper
 
@@ -223,3 +241,19 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 - File layout, caching, parallelism and batch sizes, reusing the existing resumable-runner pattern.
 - Mask details, provided they are fixed at the label-blind stage.
 - Figures: aggregate plots only.
+
+## Changes after approval (2026-12-25), to be confirmed by the owner before the lock
+
+These came from the review of the finished code and from simulations on invented data. No side label was compared with a picture.
+
+1. The plain claim needs the adjusted test to pass in the same direction (adjusted p below 0.05 and adjusted AUC above 0.5).
+2. For `shared_only` and the learned models, only an interval wholly above 0.5 counts; about 10 to 17% fall wholly below it on pure noise.
+3. `region_linear` against `hot_side` and against `diff_full` is reported as 'interval only', without a verdict.
+4. The word "different", which the code uses when an interval excludes zero, is now defined and is descriptive only. The simulated reliability of the gated verdicts is stated.
+5. The list of what was seen before the lock includes the preparation listing and the acceptance and rehearsal outputs on real pictures, with the spread by lesion type.
+6. Filled-in background and off-centre midlines are listed and decided at the label-blind check, not dropped by an automatic rule.
+7. Preparation rules do not change once the first rehearsal has been looked at.
+8. A crash counts as a run once `results.json` was written.
+9. `shared_only` is described as class-weighted, which is what the code does.
+10. The crop is now centred exactly when the midline falls between two pixel columns. This removes an error of about 0.04 °C, so the planted-warmth table above cannot be reproduced to the last digit.
+11. The real run always writes its log and results to `outputs/side_v1`, and a separate `verify` command checks the lock without reading a side label.
