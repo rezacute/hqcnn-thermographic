@@ -123,3 +123,66 @@ def test_run_main_test_is_json_serialisable_and_complete():
     assert out['carcinoma']['n'] == 35 and out['benign']['n'] == 82 and out['all']['n'] == 117
     lo, hi = out['carcinoma']['ci95']; assert lo <= out['carcinoma']['auc'] <= hi
     assert isinstance(out['claim'], str)
+
+
+# ---- fix round 1 ----
+
+def _cohort(seed=3):
+    rng = np.random.default_rng(seed); ca = np.r_[np.ones(35), np.zeros(82)].astype(bool)
+    y = np.r_[np.ones(17), np.zeros(18), np.ones(48), np.zeros(34)].astype(int)
+    return rng, ca, y, rng.normal(size=117), rng.normal(size=(117, 4))
+
+
+def test_run_main_test_rejects_invalid_input():
+    rng, ca, y, hot, X = _cohort()
+    yf = y.astype(float)
+    for i, bad in ((3, np.nan), (3, 0.7), (60, 2.0), (60, 1.5)):
+        yb = yf.copy(); yb[i] = bad
+        with pytest.raises(ValueError):
+            run_main_test(hot, X, yb, ca, n_perm=99)
+    yb = y.copy(); yb[~ca] = 0
+    with pytest.raises(ValueError, match='benign'):
+        run_main_test(hot, X, yb, ca, n_perm=99)
+    yb = y.copy(); yb[ca] = 1
+    with pytest.raises(ValueError, match='carcinoma'):
+        run_main_test(hot, X, yb, ca, n_perm=99)
+    Xb = X.copy(); Xb[5, 1] = np.nan
+    with pytest.raises(ValueError):
+        run_main_test(hot, Xb, y, ca, n_perm=99)
+    hb = hot.copy(); hb[5] = np.inf
+    with pytest.raises(ValueError):
+        run_main_test(hb, X, y, ca, n_perm=99)
+    with pytest.raises(ValueError):
+        run_main_test(hot[:-1], X, y, ca, n_perm=99)
+    with pytest.raises(ValueError):
+        run_main_test(hot, X[:-1], y, ca, n_perm=99)
+    with pytest.raises(ValueError):
+        run_main_test(hot, X, y, ca[:-1], n_perm=99)
+
+
+def test_permutation_p_rejects_labels_that_a_cast_would_hide():
+    s = np.arange(35.)
+    for bad in (np.nan, 0.7, 1.5):
+        yb = Y35.astype(float); yb[2] = bad
+        with pytest.raises(ValueError):
+            permutation_p(s, yb, n_perm=99)
+
+
+def test_reversed_effect_in_all_women_gives_the_unresolved_claim():
+    rng, ca, y, _, X = _cohort(4)
+    out = run_main_test(np.where(y == 1, -1., 1.) + rng.normal(0, .3, 117), X, y, ca, n_perm=999)
+    assert out['carcinoma']['auc'] < .5 and out['carcinoma']['p'] < .05
+    assert out['benign']['p'] is None
+    assert out['claim'] == 'Temperature differs by side, but either cancer is on the cooler side or the label sides are reversed; unresolved.'
+
+
+def test_effect_only_through_a_nuisance_column_is_flagged():
+    rng, ca, y, _, X = _cohort(5)
+    X[:, 0] = np.where(y == 1, 1., -1.) + rng.normal(0, .3, 117)
+    out = run_main_test(X[:, 0] + rng.normal(0, .05, 117), X, y, ca, n_perm=999)
+    assert out['carcinoma']['p'] < .05 and out['carcinoma']['p_adjusted'] >= .05
+    assert out['claim'].endswith('which may reflect breast size or position.')
+
+
+def test_claim_at_exactly_chance_is_no_difference():
+    assert claim(0.5, .01, .01) == 'No detectable difference at this sample size.'

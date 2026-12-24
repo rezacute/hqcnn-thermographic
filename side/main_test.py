@@ -5,7 +5,7 @@ breast is affected. Everything here is label-agnostic arithmetic on arrays.
 """
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict
 
 import numpy as np
 from scipy.stats import rankdata
@@ -16,17 +16,22 @@ _TOL = 1e-12
 _BATCH = 10_000
 
 
+def _check_labels(y: np.ndarray, where: str, need_both: bool = True) -> None:
+    """`y` is the raw float array; nothing has been cast yet."""
+    if not np.isin(y, (0, 1)).all():
+        raise ValueError('%s: labels must be exactly 0 or 1 (no NaN, fractions or other values)' % where)
+    if need_both and len(np.unique(y)) < 2:
+        raise ValueError('%s: labels hold one class only' % where)
+
+
 def _check(score: np.ndarray, y: np.ndarray):
     score = np.asarray(score, dtype=float).ravel()
-    y = np.asarray(y).ravel()
+    y = np.asarray(y, dtype=float).ravel()
     if score.shape != y.shape:
         raise ValueError('score and y differ in length')
     if not np.isfinite(score).all():
         raise ValueError('scores contain NaN or infinite values')
-    if not np.isin(y, (0, 1)).all():
-        raise ValueError('y must hold only 0 and 1')
-    if len(np.unique(y)) < 2:
-        raise ValueError('y holds one class only')
+    _check_labels(y, 'permutation_p')
     return score, y.astype(int)
 
 
@@ -100,9 +105,24 @@ def _group(score: np.ndarray, y: np.ndarray, n_boot: int = 2000) -> Dict:
 
 def run_main_test(hot, nuisance, y, carcinoma, n_perm: int = 100_000) -> Dict:
     hot = np.asarray(hot, dtype=float).ravel()
-    y = np.asarray(y).astype(int).ravel()
-    ca = np.asarray(carcinoma).astype(bool).ravel()
-    adjusted = adjust(hot, nuisance)
+    X = np.asarray(nuisance, dtype=float)
+    y = np.asarray(y, dtype=float).ravel()
+    ca = np.asarray(carcinoma).ravel()
+    n = len(hot)
+    if not (len(y) == n == len(ca) == len(X)):
+        raise ValueError('run_main_test: hot, nuisance, y and carcinoma differ in length')
+    if ca.dtype != bool and not np.isin(ca, (0, 1)).all():
+        raise ValueError('run_main_test: carcinoma must be boolean')
+    ca = ca.astype(bool)
+    if not np.isfinite(hot).all():
+        raise ValueError('run_main_test: hot holds NaN or infinite values')
+    if not np.isfinite(X).all():
+        raise ValueError('run_main_test: nuisance holds NaN or infinite values')
+    _check_labels(y, 'run_main_test (all women)', need_both=False)
+    _check_labels(y[ca], 'run_main_test (carcinoma group)')
+    _check_labels(y[~ca], 'run_main_test (benign group)')
+    y = y.astype(int)
+    adjusted = adjust(hot, X)
 
     cancer = _group(hot[ca], y[ca])
     cancer['p'] = permutation_p(hot[ca], y[ca], n_perm=n_perm)
