@@ -70,7 +70,7 @@ The owner chose A, with the reframed paper alongside it.
 - **Main group:** the 35 women with carcinoma.
 - **Endpoint:** AUC of that score for left-affected against right-affected women. 0.5 is chance.
 - **p-value:** two-sided permutation test, shuffling side labels among those 35 women 100,000 times. Threshold 0.05.
-- **Second step:** only if the main test passes, the same test on the 82 women with benign lesions, also at 0.05. Testing in this fixed order needs no further correction.
+- **Second step:** only if the main test passes with an AUC above 0.5, the same test on the 82 women with benign lesions, also at 0.05. Testing in this fixed order needs no further correction.
 - **Interval:** 95% bootstrap, resampling women within side.
 - All 117 together are reported without a test, because a pass there could come from the cancers alone.
 
@@ -95,12 +95,16 @@ The whole-breast rows favour `hot_side`, because the planted area matches the me
 | Passes, AUC below 0.5 | Temperature differs by side, but either cancer is on the cooler side or the label sides are reversed. Reported as unresolved, not as a success |
 | Does not pass | No detectable difference at this sample size |
 
+If the benign step is run, its result is described with the same three outcomes, for benign lesions instead of cancer. It is reported as a second step, and without the size-and-position adjustment below, which is made for the cancer group only.
+
 Two checks are always printed beside the claim:
 
 1. **Breast size and position.** The left-right temperature difference is adjusted for the `side_nuisance` variables, using a fit across all 117 women that never sees side labels, and retested. The plain claim needs the adjusted test to pass in the same direction: adjusted p below 0.05 and adjusted AUC above 0.5. If either fails, the claim adds "which may reflect breast size or position".
-2. **Shared conditions.** A shared condition can only imitate this result if two things hold: it predicts the side, and women have a consistent natural left-right offset for it to act on. That offset is close to zero here (0.03 °C). `shared_only` measures the first part, and its AUC and interval are stated. Only an interval wholly above 0.5 counts as evidence that shared conditions predict the side. The wording is "not explained by the shared conditions we could measure", never "cannot be explained".
+2. **Shared conditions.** A shared condition can only imitate this result if two things hold: it predicts the side, and women have a consistent natural left-right offset for it to act on. That offset is close to zero here (0.03 °C). The natural offset is always stated. `shared_only` measures the first part, and its AUC and interval are stated. It is judged on all 117 women; its result for the 35 with cancer is description only. Only an interval wholly above 0.5 counts as evidence that shared conditions predict the side.
+   - If the interval is not wholly above 0.5, the wording is "not explained by the shared conditions we could measure", never "cannot be explained".
+   - If it is wholly above 0.5, that phrase is not used, and the claim is followed by "shared conditions also predict the side in this cohort".
 
-The same reading applies to every learned model: only an interval wholly above 0.5 counts. In simulations on pure noise, about 10 to 17% of these intervals fall wholly below 0.5. That is a known artefact of cross-validation and is reported as such, not as a finding.
+**Learned models.** An interval wholly above 0.5 for a learned model is descriptive only. On pure noise (1,000 invented cohorts) it lies wholly above 0.5 in about 16% for the trained circuit, 10% for the circuit without coupling and 3% for `odd_classical`. Only `odd_classical`, through the gate below, decides whether the task was learnable. About 10 to 17% of the intervals on pure noise fall wholly below 0.5. That is a known artefact of cross-validation and is reported as such, not as a finding.
 
 ## Pipeline
 
@@ -185,7 +189,7 @@ Two models are called **equivalent** only if the whole 95% interval of their AUC
 - A plain bug found after scores exist may be fixed, but both sets of results are reported.
 - Any other change is reported as exploratory.
 
-**Outside proof.** A local tag can be changed, so on its own it convinces nobody else. Pushing the tag to the public repository before the run gives an outside timestamp. This is recommended and needs the owner's approval.
+**Outside proof.** A local tag can be changed, so on its own it convinces nobody else. Pushing the tag to the public repository before the run gives an outside timestamp. The owner approved the first tag push on 2026-12-23, and the runner requires it: it refuses to run unless the tag is on the public repository. A tag for a later lock needs a new approval.
 
 **Already seen before the lock:** counts of labels by side and lesion type; 12 randomly chosen anterior pictures without their side; temperature ranges and the spread of left-right differences without labels; the planted-warmth tests above. The steps before the lock add to this: all 117 anterior pictures and their preparation listing, and the acceptance and rehearsal outputs on the real pictures. The rehearsal outputs show the spread of left-right differences separately for cancers and benign lesions; their sides are shuffled, so they do not show which side is affected. Older scripts in this repository default to this dataset with the faulty folders; whether they were ever run on it is not recorded.
 
@@ -247,7 +251,7 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 These came from the review of the finished code and from simulations on invented data. No side label was compared with a picture.
 
 1. The plain claim needs the adjusted test to pass in the same direction (adjusted p below 0.05 and adjusted AUC above 0.5).
-2. For `shared_only` and the learned models, only an interval wholly above 0.5 counts; about 10 to 17% fall wholly below it on pure noise.
+2. For `shared_only`, only an interval wholly above 0.5 counts as evidence. For the learned models such an interval is descriptive only, because it appears on pure noise in about 16% of cohorts for the trained circuit, 10% without coupling and 3% for `odd_classical`; only `odd_classical`, through the gate, decides whether the task was learnable. About 10 to 17% of intervals fall wholly below 0.5 on pure noise.
 3. `region_linear` against `hot_side` and against `diff_full` is reported as 'interval only', without a verdict.
 4. The word "different", which the code uses when an interval excludes zero, is now defined and is descriptive only. The simulated reliability of the gated verdicts is stated.
 5. The list of what was seen before the lock includes the preparation listing and the acceptance and rehearsal outputs on real pictures, with the spread by lesion type.
@@ -257,3 +261,6 @@ These came from the review of the finished code and from simulations on invented
 9. `shared_only` is described as class-weighted, which is what the code does.
 10. The crop is now centred exactly when the midline falls between two pixel columns. This removes an error of about 0.04 °C, so the planted-warmth table above cannot be reproduced to the last digit.
 11. The real run always writes its log and results to `outputs/side_v1`, and a separate `verify` command checks the lock without reading a side label.
+12. `shared_only` is judged on all 117 women; its result for the 35 is description. If its interval is wholly above 0.5, "not explained by the shared conditions we could measure" is not used and the claim is followed by "shared conditions also predict the side in this cohort". The natural offset is always stated.
+13. The benign step runs only if the main test passes with an AUC above 0.5. Its result is described with the same three outcomes, as a second step, without the size-and-position adjustment.
+14. The outside-proof paragraph now says that the first tag push was approved on 2026-12-23 and that the runner requires it. A tag for a later lock needs a new approval.

@@ -51,6 +51,8 @@
 
 ---
 
+> **Note.** Tasks 1 to 10 are kept as first written. Where the design or the code differs from them, the design and the code apply.
+
 ### Task 1: Decode camera temperatures
 
 **Files:**
@@ -634,7 +636,7 @@ def test_a_crash_is_logged(monkeypatch, tmp_path):
 - [ ] **Step 1: Prepare and inspect**
 
 Run: `python run_side.py prepare && python run_side.py qc`
-Expected: `prepared 117 pictures`, `failed: none`; 10 contact sheets.
+Expected: `prepared 117 pictures`, `failed: none`; 10 contact sheets. If any picture failed, `prepare` ends with `stop here and ask the owner`.
 
 `prepare` uses no labels. It prints one line per woman and saves the same to `outputs/side_v1/private/picture_check.json`:
 
@@ -647,11 +649,11 @@ Below that it lists the pictures to look at, with the reason: any filled pixel, 
 
 Look at every sheet, and at the listed women with extra care. List each woman whose midline is visibly off the breastbone, whose mask misses part of a breast, or whose region includes background. Included background and off-centre midlines are decided here, and only here: either keep the rule or change it. Dropping cool pixels automatically could remove a genuinely cooler breast. Fix by changing the general rule, never one woman's numbers, and repeat. If a picture cannot be prepared, stop and ask the owner. Give the owner the sheet paths, the list and each decision with its reason.
 
-- [ ] **Step 2: Acceptance** — `python run_side.py acceptance`. Expected: `detected_at_0_3` at least 0.80, `false_alarms` at most 0.07, `passed: True`. If not, stop and report.
+- [ ] **Step 2: Acceptance** — `python run_side.py acceptance`. Expected: `detected_at_0_3` at least 0.80, `false_alarms` at most 0.07, `passed: true`. If not, the command prints `acceptance failed: do not lock; stop and report to the owner` and exits with an error.
 
 - [ ] **Step 3: Label counts only** — `python run_side.py check-labels`. Expected: 17, 18, 48, 34.
 
-- [ ] **Step 4: Rehearse** — `python run_side.py rehearse --seed 1` and `--seed 2`. Expected: both finish and write every file. Record the run time. The p-values mean nothing here. Preparation rules do not change once the first rehearsal has been looked at.
+- [ ] **Step 4: Rehearse** — `python run_side.py rehearse --seed 1` and `--seed 2`. Expected: both finish and write every file. Record the run time. A seed whose output already exists is refused before anything is measured: delete that output or use another seed. The p-values mean nothing here. Preparation rules do not change once the first rehearsal has been looked at.
 
 - [ ] **Step 5: Lock and publish the tag**
 
@@ -661,7 +663,7 @@ First, the owner confirms the section "Changes after approval" at the end of the
 python run_side.py lock
 git add side/ run_side.py                            # add changed tests by name, if Step 1 changed any
 git commit -m "lock: affected-side experiment"
-python -m pytest tests -q
+OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python -m pytest tests -q
 git log --oneline HEAD -- '*asymmetry_maps.png'      # expected: no output
 git tag -a affected-side-lock -m "Affected-side test fixed before side labels are joined to pictures"
 git push origin affected-side-lock                   # the tag only
@@ -674,17 +676,17 @@ Expected: all tests pass, and `verify` prints `the lock holds` with the tag and 
 
 ### Task 12: The one real run
 
-- [ ] **Step 1: Run** — `python run_side.py run`. Expected: lock verified, `outputs/side_v1/run_1/` written, log shows `start` then `scored`, and the claim is printed with its two checks.
+- [ ] **Step 1: Run** — `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python run_side.py run`. Expected: lock verified, `outputs/side_v1/run_1/` written, log shows `start` then `scored`, and the claim is printed with its two checks.
 
 If it crashes, read the last line of `outputs/side_v1/run_log.jsonl`:
 
 - `"results_written": true` counts as a run. Keep its folder; if a fix and another run follow, report both.
 - `"results_written": false` does not count as a run. Report the crash.
-- Only a `start` line (the process was killed): apply the same rule to `results.json` in the newest run folder.
+- Only a `start` line (the process was killed): apply the same rule to `results.json` in the newest run folder; if that folder already belongs to an earlier log line, the killed run wrote nothing.
 
 If a plain bug is found after `scored`, keep `run_1`, fix, re-lock, and report both runs.
 
-**Re-lock.** Every fix after the lock needs a new lock under a new tag name, in exactly this order. `LOCK_TAG` is part of the locked code, so it must change before the commit that is tagged. A published tag is never moved or reused.
+**Re-lock.** Every fix after the lock needs a new lock under a new tag name, in exactly this order. `LOCK_TAG` is part of the locked code, so it must change before the commit that is tagged. A published tag is never moved or reused. The approval of 2026-12-23 covers the first tag only: tell the owner and get approval before pushing the new tag and running again.
 
 ```bash
 # 1. make the fix, with its test
@@ -692,11 +694,13 @@ If a plain bug is found after `scored`, keep `run_1`, fix, re-lock, and report b
 python run_side.py lock
 git add side/ run_side.py                            # and every changed test, by name
 git commit -m "lock: affected-side experiment, second lock"
-python -m pytest tests -q
+OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python -m pytest tests -q
+git log --oneline HEAD -- '*asymmetry_maps.png'      # expected: no output
 git tag -a affected-side-lock-2 -m "Affected-side test fixed before side labels are joined to pictures"
+# STOP: tell the owner what happened and what was fixed; go on only with the owner's approval
 git push origin affected-side-lock-2                 # the tag only
 python run_side.py verify
-python run_side.py run
+OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python run_side.py run
 ```
 
 - [ ] **Step 2: Check** — `results.json` names the lock commit; `git status --short -uall outputs/side_v1` lists only the run log and the run folder's JSON, CSV and one figure.
