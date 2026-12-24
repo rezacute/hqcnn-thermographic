@@ -90,3 +90,39 @@ def drop_last_flir_segment(path: str) -> None:
         pos += 2 + n
     with open(path, 'wb') as fh:
         fh.write(data[:last[0]] + data[last[1]:])
+
+
+def _planted_arrays(y: np.ndarray, effect: float, rng: np.random.Generator):
+    """L, R [n,4] and net [n,256]; `effect` is added to the affected side (y=1: left)."""
+    n = len(y)
+    base = rng.normal(size=(n, 4))
+    L = base + rng.normal(size=(n, 4)) + effect * y[:, None]
+    R = base + rng.normal(size=(n, 4)) + effect * (1 - y)[:, None]
+    net = rng.normal(size=(n, 256)) + 0.3 * effect * (2 * y[:, None] - 1)
+    return L, R, net
+
+
+def planted_pairs(n_train: int, n_test: int, seed: int = 0):
+    """(train Pairs, test Pairs, y_train) with `effect` 1.0 on the affected side."""
+    from side.learned import Pairs
+    rng = np.random.default_rng(seed)
+    y_train = rng.permutation(np.arange(n_train) % 2)
+    y_test = rng.permutation(np.arange(n_test) % 2)
+    L, R, net = _planted_arrays(y_train, 1.0, rng)
+    Lt, Rt, nett = _planted_arrays(y_test, 1.0, rng)
+    return Pairs(L, R, net), Pairs(Lt, Rt, nett), y_train
+
+
+def planted_side_data(effect: float, seed: int = 0):
+    """(SideData, y) with the real cohort's counts and `effect` in every feature set."""
+    from side.measure import SideData
+    rng = np.random.default_rng(seed)
+    carcinoma = np.array([True] * 35 + [False] * 82)
+    y = np.array([1] * 17 + [0] * 18 + [1] * 48 + [0] * 34)
+    order = rng.permutation(117)
+    carcinoma, y = carcinoma[order], y[order]
+    L, R, net = _planted_arrays(y, effect, rng)
+    data = SideData(women=['W%d' % (i + 1) for i in range(117)], carcinoma=carcinoma,
+                    hot=(L - R).mean(axis=1), L=L, R=R, net=net,
+                    nuisance=rng.normal(size=(117, 8)), shared=rng.normal(size=(117, 7)))
+    return data, y
