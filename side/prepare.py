@@ -6,9 +6,9 @@ from dataclasses import dataclass, replace
 from typing import List, Tuple
 
 import numpy as np
-from scipy.ndimage import binary_fill_holes
-from skimage.filters import threshold_otsu
 from skimage.transform import resize
+
+from side.outline import find_outline
 
 PICTURE_W = 320
 SIZE = 224
@@ -23,6 +23,7 @@ TORSO_ROWS = (60, 220)
 TORSO_FRACTION = 0.5
 TOP_CROP = 10
 MASK_LEVEL = 0.5   # resized mask values above this count as torso
+WALL_MARGIN = 0.3  # degrees C; tissue no warmer than the wall plus this is listed as possible wall
 
 
 @dataclass
@@ -38,8 +39,8 @@ class Prepared:
 class PictureCheck:
     """Label-free numbers for the visual check. They describe one picture and change nothing in it."""
     woman: str
-    filled_pixels: int    # picture pixels in the breast region, either side, that are tissue only because
-                          # holes are filled: their temperature is not above the picture's Otsu threshold
+    wall_pixels: int      # picture pixels in the breast region, either side, that may be wall inside the
+                          # outline: no warmer than the estimated wall there plus WALL_MARGIN
     mid_x: float          # as in Prepared
     torso_columns: int    # first to last torso column, both included
     touches_edge: bool    # the torso reaches the first or last picture column
@@ -63,9 +64,17 @@ def prepare(woman: str, temp: np.ndarray) -> Prepared:
 
 
 def prepare_and_check(woman: str, temp: np.ndarray) -> Tuple[Prepared, PictureCheck]:
+    """The body outline comes from side/outline.py, whose docstring names the weaker rules it may use.
+
+    Without a wall, a body or enough of the torso, a ValueError names the woman; there is no other rule
+    to fall back on.
+    """
     temp = np.asarray(temp, dtype=np.float64)
-    warm = temp > threshold_otsu(temp)
-    mask = binary_fill_holes(warm)
+    try:
+        found = find_outline(temp)
+    except ValueError as e:
+        raise ValueError(f'{woman}: {e}') from e
+    mask = found.mask
     torso_cols = np.flatnonzero(mask[TORSO_ROWS[0]:TORSO_ROWS[1]].mean(axis=0) > TORSO_FRACTION)
     if len(torso_cols) < MIN_TORSO_COLUMNS:
         raise ValueError(f'{woman}: too few torso columns ({len(torso_cols)} < '
@@ -85,7 +94,8 @@ def prepare_and_check(woman: str, temp: np.ndarray) -> Tuple[Prepared, PictureCh
     out_m = resize(crop_m, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False) > MASK_LEVEL
     prepared = Prepared(woman=woman, temp=out_t.astype(np.float32), mask=out_m,
                         mid_x=float(mid_x), background=_background(temp, mask, mid_x))
-    check = PictureCheck(woman=woman, filled_pixels=_filled_in_region(mask & ~warm, lo, hi, prepared),
+    maybe_wall = mask & (temp <= found.wall + WALL_MARGIN)
+    check = PictureCheck(woman=woman, wall_pixels=_count_in_region(maybe_wall, lo, hi, prepared),
                          mid_x=float(mid_x), torso_columns=int(torso_cols[-1] - torso_cols[0] + 1),
                          touches_edge=bool(torso_cols[0] == 0 or torso_cols[-1] == PICTURE_W - 1))
     return prepared, check
@@ -115,10 +125,10 @@ def _both_sides(region: np.ndarray) -> np.ndarray:
     return np.concatenate([region, region[:, ::-1]], axis=1)
 
 
-def _filled_in_region(filled: np.ndarray, lo: int, hi: int, p: Prepared) -> int:
-    """How many `filled` picture pixels have their centre in the breast region of `p`."""
-    rows, cols = np.nonzero(filled[TOP_CROP:, lo:hi])
-    r = ((rows + 0.5) * SIZE / (filled.shape[0] - TOP_CROP)).astype(int)
+def _count_in_region(pixels: np.ndarray, lo: int, hi: int, p: Prepared) -> int:
+    """How many of the picture `pixels` have their centre in the breast region of `p`."""
+    rows, cols = np.nonzero(pixels[TOP_CROP:, lo:hi])
+    r = ((rows + 0.5) * SIZE / (pixels.shape[0] - TOP_CROP)).astype(int)
     c = ((cols + 0.5) * SIZE / (hi - lo)).astype(int)
     return int(_both_sides(breast_region(p))[r, c].sum())
 

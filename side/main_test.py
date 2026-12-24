@@ -15,6 +15,8 @@ from bilateral.evaluate import auc_runs
 _TOL = 1e-12
 ALPHA = 0.05
 CI_PERCENTILES = (2.5, 97.5)
+WARMER = 'The breast with cancer tends to be the warmer one.'
+WARMER_WITH_LIMIT = 'The breast with cancer tends to be the warmer one, which may reflect breast size or position.'
 _BATCH = 10_000
 
 
@@ -94,8 +96,8 @@ def claim(auc: float, p: float, p_adjusted: float, auc_adjusted: float) -> str:
         return ('Temperature differs by side, but either cancer is on the cooler side '
                 'or the label sides are reversed; unresolved.')
     if p_adjusted < ALPHA and auc_adjusted > 0.5:
-        return 'The breast with cancer tends to be the warmer one.'
-    return 'The breast with cancer tends to be the warmer one, which may reflect breast size or position.'
+        return WARMER
+    return WARMER_WITH_LIMIT
 
 
 def _group(score: np.ndarray, y: np.ndarray, n_boot: int = 2000) -> Dict:

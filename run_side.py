@@ -71,6 +71,7 @@ import torchvision
 
 import side.main_test as main_test_module
 import side.measure as measure_module
+import side.outline as outline_module
 import side.prepare as prepare_module
 from bilateral import circuit as circuit_module
 from bilateral.pooling import pool_exam
@@ -80,7 +81,7 @@ from side import learned, odd_circuit, odd_models
 from side.cohort import check_counts, read_cohort, read_sides
 from side.learned import run_learned, summarise
 from side.lock import LOCK_FILE, LOCK_TAG, log_event, verify_lock, write_lock
-from side.main_test import permutation_p, run_main_test, stratified_bootstrap
+from side.main_test import WARMER, WARMER_WITH_LIMIT, permutation_p, run_main_test, stratified_bootstrap
 from side.measure import SideData, breast_difference, measure_all, regional_temperatures, side_nuisance
 from side.planted import acceptance
 from side.prepare import PictureCheck, Prepared, contact_sheet, prepare, prepare_and_check
@@ -102,6 +103,8 @@ RESULTS_FILE = 'results.json'
 SCORE_TEXT = "patient's left minus right, degC"
 ORIENTATION = ("left means the patient's left breast, which is in the right half of the picture; "
                "y = 1 means the left breast is affected; hot_side score = " + SCORE_TEXT)
+SHARED_ALSO = 'shared conditions also predict the side in this cohort'
+SHARED_NOT = 'not explained by the shared conditions we could measure'
 UNUSUAL_MADS = 3   # `prepare` lists midlines and widths further than this many median absolute deviations
 
 
@@ -160,7 +163,7 @@ def reasons_to_look(checks: Sequence[PictureCheck]) -> List[List[str]]:
     if not checks:
         return []
     midline, width = _unusual([c.mid_x for c in checks]), _unusual([c.torso_columns for c in checks])
-    return [[text for text, applies in (('filled background', c.filled_pixels > 0),
+    return [[text for text, applies in (('possible wall inside the outline', c.wall_pixels > 0),
                                         ('torso touches the picture edge', c.touches_edge),
                                         ('midline', m), ('torso width', w)) if applies]
             for c, m, w in zip(checks, midline, width)]
@@ -249,8 +252,11 @@ def _settings(n_repeats: int, epoch_grid: tuple, n_perm: int) -> dict:
             'min_half_width': prep.MIN_HALF_WIDTH,
             'max_half_width': prep.MAX_HALF_WIDTH,
             'min_background_pixels': prep.MIN_BACKGROUND_PIXELS,
+            'wall_margin': prep.WALL_MARGIN,
             'region_rows': list(prep.REGION_ROWS),
         },
+        'outline': {name.lower(): list(value) if isinstance(value, tuple) else value
+                    for name, value in vars(outline_module).items() if name.isupper()},
         'measurement': {
             'min_region_pixels': meas.MIN_REGION_PIXELS,
             'region_top': meas.REGION_TOP, 'row_split': meas.ROW_SPLIT, 'region_bottom': meas.REGION_BOTTOM,
@@ -333,6 +339,16 @@ def _write_scores(path: str, data: SideData, y: np.ndarray, scores: Dict[str, np
         f.write(buf.getvalue())
 
 
+def shared_conditions(claim: str, models: dict) -> dict:
+    """The AUC and interval on which shared conditions are judged (all women), and the fixed sentence.
+    The sentence is None unless the claim says that the breast with cancer tends to be the warmer one."""
+    judged = models['shared_only']['all']
+    sentence = None
+    if claim in (WARMER, WARMER_WITH_LIMIT):
+        sentence = SHARED_ALSO if judged['ci95'][0] > 0.5 else SHARED_NOT
+    return {'auc': judged['auc'], 'ci95': list(judged['ci95']), 'sentence': sentence}
+
+
 def run_pipeline(data: SideData, y, out_dir: str, lock_info: Optional[dict], n_repeats: int = N_REPEATS,
                  epoch_grid: tuple = EPOCH_GRID, n_perm: int = N_PERM,
                  scores_dir: Optional[str] = None) -> dict:
@@ -358,6 +374,7 @@ def run_pipeline(data: SideData, y, out_dir: str, lock_info: Optional[dict], n_r
         'models': summary['models'],
         'gate_open': summary['gate_open'],
         'comparisons': summary['comparisons'],
+        'shared_conditions': shared_conditions(main['claim'], summary['models']),
         'natural_offset': {'mean': float(hot.mean()), 'sd': float(hot.std(ddof=1))},
         'lock': lock_info,
         'settings': _settings(n_repeats, epoch_grid, n_perm),
@@ -402,16 +419,16 @@ def _inputs():
 def cmd_prepare(args) -> None:
     checks, failures = check_pictures(list(read_cohort(XLSX).index))
     reasons = reasons_to_look(checks)
-    listing = {c.woman: {'filled_pixels': c.filled_pixels, 'mid_x': c.mid_x, 'torso_columns': c.torso_columns,
+    listing = {c.woman: {'wall_pixels': c.wall_pixels, 'mid_x': c.mid_x, 'torso_columns': c.torso_columns,
                          'touches_edge': c.touches_edge, 'look_at': why} for c, why in zip(checks, reasons)}
     private = os.path.join(args.out, 'private')
     os.makedirs(private, exist_ok=True)
     with open(os.path.join(private, 'picture_check.json'), 'w') as f:
         json.dump({'women': listing, 'failures': failures}, f, indent=2)
 
-    print(f'{"woman":<10}{"filled":>8}{"midline":>9}{"width":>7}  edge')
+    print(f'{"woman":<10}{"wall":>8}{"midline":>9}{"width":>7}  edge')
     for c in checks:
-        print(f'{c.woman:<10}{c.filled_pixels:>8}{c.mid_x:>9.1f}{c.torso_columns:>7}  {"yes" if c.touches_edge else "-"}')
+        print(f'{c.woman:<10}{c.wall_pixels:>8}{c.mid_x:>9.1f}{c.torso_columns:>7}  {"yes" if c.touches_edge else "-"}')
     flagged = [f'  {c.woman}: {", ".join(why)}' for c, why in zip(checks, reasons) if why]
     print('\n'.join(['look at these pictures:', *flagged]) if flagged else 'look at these pictures: none')
     good = sum(c.woman not in failures for c in checks)
@@ -481,15 +498,17 @@ def cmd_verify(args) -> None:
 
 
 def _headline(res: dict) -> str:
-    """The claim with its numbers and the two checks that always go beside it."""
+    """The claim with its numbers, the two checks that always go beside it, and the natural offset."""
     c = res['main_test']['carcinoma']
-    shared = res['models']['shared_only']['all']
+    shared, offset = res['shared_conditions'], res['natural_offset']
     return '\n'.join([
         res['main_test']['claim'],
         f'cancer group: AUC {c["auc"]:.3f}, 95% interval {c["ci95"][0]:.3f} to {c["ci95"][1]:.3f}, p = {c["p"]:.5f}',
         f'adjusted for breast size and position: AUC {c["auc_adjusted"]:.3f}, p = {c["p_adjusted"]:.5f}',
         f'shared conditions alone (shared_only, all women): AUC {shared["auc"]:.3f}, '
-        f'95% interval {shared["ci95"][0]:.3f} to {shared["ci95"][1]:.3f}'])
+        f'95% interval {shared["ci95"][0]:.3f} to {shared["ci95"][1]:.3f}',
+        *([shared['sentence']] if shared['sentence'] else []),
+        f'natural offset, {SCORE_TEXT}, all women: mean {offset["mean"]:.3f}, SD {offset["sd"]:.3f}'])
 
 
 def cmd_run(args) -> None:

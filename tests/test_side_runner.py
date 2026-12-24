@@ -26,7 +26,9 @@ FEW_RESULTS = {   # the numbers `run` prints
     'main_test': {'claim': 'invented claim', 'carcinoma': {'n': 35, 'auc': 0.712, 'ci95': [0.534, 0.871], 'p': 0.01234,
                                                            'auc_adjusted': 0.653, 'p_adjusted': 0.06789}},
     'models': {'shared_only': {'all': {'auc': 0.481, 'ci95': [0.372, 0.593]},
-                               'carcinoma': {'auc': 0.442, 'ci95': [0.261, 0.624]}}}}
+                               'carcinoma': {'auc': 0.442, 'ci95': [0.261, 0.624]}}},
+    'shared_conditions': {'auc': 0.481, 'ci95': [0.372, 0.593], 'sentence': 'invented sentence'},
+    'natural_offset': {'mean': -0.0312, 'sd': 0.5234}}
 
 
 def boom(*args, **kwargs):
@@ -196,14 +198,14 @@ def write_pictures(torso=lambda k: fake_torso(seed=k)):
 
 def with_hole(k):
     t = fake_torso(seed=k)
-    t[100:140, 200:206] = 22.0   # background closed off inside the outline
+    t[100:140, 200:206] = 22.0   # wall closed off inside the outline
     return t
 
 
 def test_prepare_lists_the_pictures_to_look_at(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr('run_side.read_sides', boom)
     odd = {3: lambda: fake_torso(seed=3, shift=100), 8: lambda: with_hole(8), 20: lambda: fake_torso(seed=20, shift=12),
-           31: lambda: fake_torso(seed=31, width=230, shift=-15)}   # edge, filled hole, off centre, wide
+           31: lambda: fake_torso(seed=31, width=230, shift=-15)}   # edge, wall inside, off centre, wide
     # shifts and widths vary a little, so 3 median absolute deviations are 6 columns for both
     women = write_pictures(lambda k: odd[k]() if k in odd else fake_torso(seed=k, shift=k % 9 - 4, width=200 + k % 9))
     out = tmp_path / 'out'
@@ -212,12 +214,12 @@ def test_prepare_lists_the_pictures_to_look_at(monkeypatch, tmp_path, capsys):
     saved = json.loads((out / 'private' / 'picture_check.json').read_text())
     assert list(saved['women']) == women and saved['failures'] == {}
     w = saved['women']
-    assert set(w[women[0]]) == {'filled_pixels', 'mid_x', 'torso_columns', 'touches_edge', 'look_at'}
-    assert w[women[8]]['filled_pixels'] == 240 and w[women[3]]['touches_edge'] is True
+    assert set(w[women[0]]) == {'wall_pixels', 'mid_x', 'torso_columns', 'touches_edge', 'look_at'}
+    assert w[women[8]]['wall_pixels'] == 240 and w[women[3]]['touches_edge'] is True
     assert w[women[20]]['mid_x'] == 172.0 and w[women[31]]['torso_columns'] == 230
     reasons = {woman: v['look_at'] for woman, v in w.items() if v['look_at']}
     assert set(reasons) == {women[k] for k in odd}
-    assert reasons[women[8]] == ['filled background'] and reasons[women[20]] == ['midline'] and reasons[women[31]] == ['torso width']
+    assert reasons[women[8]] == ['possible wall inside the outline'] and reasons[women[20]] == ['midline'] and reasons[women[31]] == ['torso width']
     assert reasons[women[3]] == ['torso touches the picture edge', 'midline', 'torso width']
     assert 'prepared 117 pictures' in text and 'failed: none' in text
     table, _, to_look_at = text.partition('look at these pictures')
@@ -324,7 +326,8 @@ def test_a_drawing_or_table_error_keeps_the_results_and_the_scores(monkeypatch, 
     with pytest.raises(RuntimeError): main(['run'])
     out = run_folder()
     res = json.loads((out / 'run_1' / 'results.json').read_text(), parse_constant=no_nan)
-    assert {'main_test', 'models', 'gate_open', 'comparisons', 'natural_offset', 'lock', 'settings', 'rehearsal'} == set(res)
+    assert {'main_test', 'models', 'gate_open', 'comparisons', 'natural_offset', 'shared_conditions', 'lock', 'settings',
+            'rehearsal'} == set(res)
     saved = np.load(out / 'private' / 'run_1_scores.npz')
     assert list(saved['women']) == data.women and np.array_equal(saved['y'], y) and 'odd_circuit_trained' in saved
     crash = log_lines(out)[-1]
@@ -377,6 +380,59 @@ def test_run_prints_the_checks_beside_the_claim(monkeypatch, tmp_path, capsys):
     assert '0.712' in lines[k + 1] and '0.534 to 0.871' in lines[k + 1] and '0.01234' in lines[k + 1]
     assert '0.653' in lines[k + 2] and '0.06789' in lines[k + 2]
     assert 'shared_only' in lines[k + 3] and '0.481' in lines[k + 3] and '0.372 to 0.593' in lines[k + 3]
+    assert lines[k + 4] == 'invented sentence'
+    assert 'natural' in lines[k + 5] and '-0.031' in lines[k + 5] and '0.523' in lines[k + 5]
+
+
+def test_run_prints_the_natural_offset_but_no_sentence_when_there_is_none(monkeypatch, capsys):
+    patch_run_inputs(monkeypatch)
+    res = {**FEW_RESULTS, 'shared_conditions': {'auc': 0.481, 'ci95': [0.372, 0.593], 'sentence': None}}
+    monkeypatch.setattr('run_side.run_pipeline', lambda *a, **k: res)
+    main(['run'])
+    out = capsys.readouterr().out
+    lines = out.splitlines(); k = lines.index('invented claim')
+    assert 'None' not in out and 'natural' in lines[k + 4]
+
+
+WARMER = 'The breast with cancer tends to be the warmer one.'
+ALSO = 'shared conditions also predict the side in this cohort'
+NOT_EXPLAINED = 'not explained by the shared conditions we could measure'
+
+
+@pytest.mark.parametrize('claim, interval, sentence', [
+    (WARMER, [0.501, 0.7], ALSO),
+    (WARMER, [0.5, 0.7], NOT_EXPLAINED),          # not wholly above 0.5
+    (WARMER, [0.4, 0.6], NOT_EXPLAINED),
+    (WARMER, [0.2, 0.4], NOT_EXPLAINED),          # wholly below 0.5 is no evidence either
+    (WARMER[:-1] + ', which may reflect breast size or position.', [0.501, 0.7], ALSO),
+    (WARMER[:-1] + ', which may reflect breast size or position.', [0.4, 0.6], NOT_EXPLAINED),
+    ('No detectable difference at this sample size.', [0.501, 0.7], None),
+    ('Temperature differs by side, but either cancer is on the cooler side or the label sides are reversed; '
+     'unresolved.', [0.4, 0.6], None),
+])
+def test_the_shared_conditions_sentence_follows_the_design(claim, interval, sentence):
+    models = {'shared_only': {'all': {'auc': 0.55, 'ci95': interval}, 'carcinoma': {'auc': 0.9, 'ci95': [0.8, 1.0]}}}
+    got = run_side.shared_conditions(claim, models)
+    assert got == {'auc': 0.55, 'ci95': interval, 'sentence': sentence}
+
+
+def test_the_claims_with_a_sentence_are_the_ones_the_main_test_makes():
+    from side.main_test import claim
+    models = {'shared_only': {'all': {'auc': 0.5, 'ci95': [0.4, 0.6]}}}
+    said = [run_side.shared_conditions(claim(*numbers), models)['sentence'] is not None
+            for numbers in ((0.7, 0.01, 0.01, 0.7), (0.7, 0.01, 0.2, 0.6), (0.7, 0.2, 0.2, 0.7), (0.3, 0.01, 0.01, 0.3))]
+    assert said == [True, True, False, False]
+
+
+@pytest.mark.parametrize('effect', [1.5, 0.0])
+def test_results_store_the_shared_conditions_beside_the_claim(tmp_path, effect):
+    d, y = planted_side_data(effect=effect)
+    run_pipeline(d, y, str(tmp_path), None, n_repeats=1, epoch_grid=(2,), n_perm=999)
+    res = json.loads((tmp_path / 'results.json').read_text(), parse_constant=no_nan)
+    judged, stored = res['models']['shared_only']['all'], res['shared_conditions']
+    assert stored['auc'] == judged['auc'] and stored['ci95'] == judged['ci95']
+    assert (stored['sentence'] is None) is (effect == 0.0)
+    assert ('warmer one' in res['main_test']['claim']) is (effect != 0.0)
 
 
 # ---- output folder -----------------------------------------------------------------------------
@@ -469,6 +525,10 @@ def test_the_default_folder_and_folders_outside_are_allowed(fake_root, tmp_path)
     ('side.prepare.TORSO_ROWS', (1, 2), ('preparation', 'torso_rows')),
     ('side.prepare.TORSO_FRACTION', 0.4, ('preparation', 'torso_fraction')),
     ('side.prepare.TOP_CROP', 3, ('preparation', 'top_crop')),
+    ('side.prepare.WALL_MARGIN', 0.4, ('preparation', 'wall_margin')),
+    ('side.outline.WALL_RISE', 0.36, ('outline', 'wall_rise')),
+    ('side.outline.SOFT_RIM_GRADIENT', 0.2, ('outline', 'soft_rim_gradient')),
+    ('side.outline.PLANE_RIDGE', (0.03, 0.06), ('outline', 'plane_ridge')),
     ('side.measure.REGION_TOP', 71, ('measurement', 'region_top')),
     ('side.measure.REGION_BOTTOM', 181, ('measurement', 'region_bottom')),
     ('side.measure.AREA_ROWS', (3, 4), ('measurement', 'nuisance_area_rows')),
@@ -487,6 +547,12 @@ def test_settings_follow_the_constants_the_code_uses(monkeypatch, target, value,
     monkeypatch.setattr(target, value)
     want = {'run_side.WEIGHTS': 'net-123.pth'}.get(target, list(value) if isinstance(value, tuple) else value)
     assert recorded() == want and before != want
+
+
+def test_settings_record_every_outline_constant():
+    from side import outline
+    names = {n.lower() for n, v in vars(outline).items() if n.isupper()}
+    assert set(run_side._settings(1, (2,), 99)['outline']) == names and len(names) > 40
 
 
 def test_the_recorded_network_is_the_one_that_is_loaded(monkeypatch):

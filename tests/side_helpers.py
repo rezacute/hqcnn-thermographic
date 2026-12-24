@@ -7,6 +7,7 @@ from typing import Optional
 
 import numpy as np
 from PIL import Image
+from scipy.ndimage import gaussian_filter
 
 R1, R2, B, F, O = 16556.0, 0.0460, 1428.0, 1.0, -7340
 EMISSIVITY, REFLECTED_K = 0.95, 293.15
@@ -14,17 +15,42 @@ SEG_DATA = 65000 - 8  # thermal bytes per APP1 segment (payload is at most 65,00
 
 
 def fake_torso(warm_left: float = 0.0, seed: int = 0, shift: int = 0, width: int = 200) -> np.ndarray:
+    """Warm body in front of a cooler wall, with the slightly soft outline a real lens gives."""
     t = np.full((240, 320), 22.0)
     lo, hi = max(60 + shift, 0), min(60 + shift + width, 320)
     t[10:240, lo:hi] = 33.0
-    t = t + np.random.default_rng(seed).normal(0.0, 0.05, t.shape)
-    c = 160 + shift
-    torso = np.zeros((240, 320), bool)
-    torso[10:240, lo:hi] = True
-    right = np.zeros((240, 320), bool)
-    right[:, c + 1:] = True
-    t[torso & right] += warm_left
-    return t
+    t[10:240, max(lo, 161 + shift):hi] += warm_left
+    t = gaussian_filter(t, 1.0, mode='nearest')
+    return t + np.random.default_rng(seed).normal(0.0, 0.05, t.shape)
+
+
+def fake_body(cool=(0.0, 0.0), drift: float = 0.0, chair: bool = False, seed: int = 0):
+    """(picture, true body) with breasts that reach past the torso, in front of a wall at 26 C.
+
+    `cool`: degrees by which the outer side of the (picture-left, picture-right) breast is cooler than
+    the skin at 33 C, with soft shading. `drift`: wall temperature change from the left to the right
+    picture edge. `chair`: an object cooler than the wall beside the body, lower right."""
+    y, x = np.mgrid[:240, :320]
+    body = ((x - 159.5) / 115) ** 2 + ((y - 140) / 55) ** 2 <= 1
+    body[10:, 70:250] = True
+    skin = np.full((240, 320), 33.0)
+    for amount, centre in zip(cool, (60, 259)):
+        skin -= amount * np.exp(-(((x - centre) / 32) ** 2 + ((y - 140) / 30) ** 2) ** 2)
+    wall = 26.0 + drift * (x - 159.5) / 320
+    if chair:
+        wall[151:, 250:] = 23.0
+    t = gaussian_filter(np.where(body, skin, wall), 1.0, mode='nearest')
+    return t + np.random.default_rng(seed).normal(0.0, 0.05, t.shape), body
+
+
+def fake_smooth_cool_side(seed: int = 0):
+    """(picture, true body): smooth cool skin that reaches the right picture edge and covers a large
+    area, 2 C warmer than the wall. Only soft shading parts it from the warm skin."""
+    y, x = np.mgrid[:240, :320]
+    body = (y >= 60) & (x >= 50)
+    skin = np.maximum(31.0 - 0.13 * np.clip(x - 215, 0, None), 28.08)
+    t = gaussian_filter(np.where(body, skin, 26.0), 1.0, mode='nearest')
+    return t + np.random.default_rng(seed).normal(0.0, 0.05, t.shape), body
 
 
 def _planck(kelvin):
