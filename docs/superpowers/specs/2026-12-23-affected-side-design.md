@@ -1,6 +1,6 @@
 # Design: which breast is affected, and the reframed paper
 
-Status: approved by the owner on 2026-12-23, including the changed main test and publishing the lock tag. No image has been compared with a side label. Only the planted-warmth checks below, the first label-blind picture check and the comparison of outline methods that followed it have been run. Changes made after that approval are listed in the last section and still need the owner's confirmation.
+Status: approved by the owner on 2026-12-23, including the changed main test and publishing the lock tag. No image has been compared with a side label. Before the lock, only the planted-warmth checks, the label-blind picture checks, the comparison of outline methods and two rehearsals with shuffled sides were run. Changes made after that approval are listed in the last section; the owner confirmed them, and keeping the pictures with known flaws, before the lock.
 
 ## Intent
 
@@ -255,7 +255,7 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 - Mask details, provided they are fixed at the label-blind stage.
 - Figures: aggregate plots only.
 
-## Changes after approval (2026-12-25), to be confirmed by the owner before the lock
+## Changes after approval (2026-12-25), confirmed by the owner before the lock
 
 These came from the review of the finished code, from simulations on invented data and, for items 15, 16 and 18, from the first label-blind check of the real pictures and the comparison of outline methods that followed it. No side label was compared with a picture.
 

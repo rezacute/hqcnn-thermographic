@@ -1,0 +1,18 @@
+{
+  "label_file_sha256": "89d3f5c5e6354d531e5379a35004bf60eb754d767179fc766ceecab8f79d533d",
+  "pictures": {
+    "count": 117,
+    "sha256": "8d44e21e848b66a61b180de6e808491a5982fdcf4a14039ea3dd9575c06c1bb1"
+  },
+  "versions": {
+    "numpy": "1.26.4",
+    "pandas": "2.2.3",
+    "python": "3.12.5",
+    "scikit-image": "0.25.2",
+    "scikit-learn": "1.7.0",
+    "scipy": "1.15.2",
+    "torch": "2.7.1",
+    "torchvision": "0.22.1"
+  },
+  "weights_sha256": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec"
+}
