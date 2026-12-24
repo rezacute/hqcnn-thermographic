@@ -16,6 +16,12 @@ from bilateral.readout import C_GRID
 
 _TINY = 1e-8
 _SCALE_FLOOR = 1e-12
+PENALTY_INNER_FOLDS = 5   # inner folds that choose the penalty
+HARMONIC_SEED = 1000      # base seed of the harmonic draw
+N_HARMONICS = 36
+HARMONICS_DRAWN = 4
+MAX_ORDER = 4             # largest |m|, |n| of the harmonics
+MAX_ITER = 5000           # limit for the logistic regression solver
 
 
 def _guard(v: np.ndarray) -> np.ndarray:
@@ -56,8 +62,8 @@ def odd_classical(c: np.ndarray, d: np.ndarray) -> np.ndarray:
 def odd_harmonic_set() -> List[Tuple[int, int, str]]:
     """One representative per class (m,n)~(n,m)~(-m,-n): 16 cos then 20 sin."""
     reps = set()
-    for m in range(-4, 5):
-        for n in range(-4, 5):
+    for m in range(-MAX_ORDER, MAX_ORDER + 1):
+        for n in range(-MAX_ORDER, MAX_ORDER + 1):
             if m != n:
                 reps.add(min((m, n), (n, m), (-m, -n), (-n, -m)))
     reps = sorted(reps)
@@ -81,8 +87,8 @@ def odd_fourier(aL: np.ndarray, aR: np.ndarray, draw: int) -> np.ndarray:
     """4 harmonics drawn without replacement, shared by all regions: [n, 4k]."""
     full = odd_fourier_full(aL, aR)
     n = full.shape[0]
-    picks = np.random.default_rng(1000 + draw).choice(36, size=4, replace=False)
-    return full.reshape(n, 36, -1)[:, picks].reshape(n, -1)
+    picks = np.random.default_rng(HARMONIC_SEED + draw).choice(N_HARMONICS, size=HARMONICS_DRAWN, replace=False)
+    return full.reshape(n, N_HARMONICS, -1)[:, picks].reshape(n, -1)
 
 
 class OddReadout:
@@ -105,7 +111,7 @@ def _rms_scale(X: np.ndarray) -> np.ndarray:
 
 def _logreg(C: float) -> LogisticRegression:
     return LogisticRegression(penalty='l2', C=C, fit_intercept=False,
-                              solver='lbfgs', max_iter=5000)
+                              solver='lbfgs', max_iter=MAX_ITER)
 
 
 def _pooled_log_loss(z: np.ndarray, y: np.ndarray) -> float:
@@ -116,12 +122,14 @@ def fit_odd_readout(X: np.ndarray, y: np.ndarray, strata: np.ndarray,
                     seed: int = 0) -> OddReadout:
     X = np.asarray(X, dtype=np.float64)
     y = np.asarray(y)
+    if not len(X) == len(y) == len(strata):
+        raise ValueError(f'X, y and strata differ in length ({len(X)}, {len(y)}, {len(strata)})')
     if not np.isfinite(X).all():
         raise ValueError('X must be finite')
     if not np.isin(y, (0, 1)).all():
         raise ValueError('y must hold only 0 and 1')
     y = y.astype(int)
-    folds = inner_folds(strata, 5, seed)
+    folds = inner_folds(strata, PENALTY_INNER_FOLDS, seed)
     best_C, best_loss = None, np.inf
     for C in C_GRID:
         oof = np.zeros(len(y))

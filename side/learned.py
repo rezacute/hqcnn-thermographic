@@ -31,6 +31,11 @@ COMPARISONS: List[Tuple[str, str]] = [
 N_UNGATED = 2
 EQUIVALENCE = 0.05
 N_BOOT = 2000
+BOOT_SEED = 0
+GATE_THRESHOLD = 0.5
+CV_FOLDS = 5
+CV_SEED = 2026
+SHARED_SEED = 0
 
 
 @dataclass
@@ -100,7 +105,7 @@ def _score_folds(data: SideData, y, strata, folds: List[list],
             for m, n_seeds in MODELS.items():
                 for s in range(n_seeds):
                     out[m][r, s, te] = fit_predict(m, train, y[tr], strata[tr], test, s, epoch_grid)
-            out['shared_only'][r, 0, te] = fit_readout(data.shared[tr], y[tr], 0).predict(data.shared[te])
+            out['shared_only'][r, 0, te] = fit_readout(data.shared[tr], y[tr], SHARED_SEED).predict(data.shared[te])
     return out
 
 
@@ -108,7 +113,7 @@ def run_learned(data: SideData, y, n_repeats: int = 10,
                 epoch_grid: tuple = EPOCH_GRID) -> Dict[str, np.ndarray]:
     y = np.asarray(y)
     strata = 2 * np.asarray(data.carcinoma).astype(int) + y
-    out = _score_folds(data, y, strata, repeated_folds(strata, n_repeats, 5), epoch_grid)
+    out = _score_folds(data, y, strata, repeated_folds(strata, n_repeats, CV_FOLDS, CV_SEED), epoch_grid)
     out['hot_side'] = np.asarray(data.hot, dtype=float)[None, None, :]
     return out
 
@@ -128,9 +133,9 @@ def summarise(scores: Dict[str, np.ndarray], y, carcinoma) -> dict:
     y = np.asarray(y)
     carcinoma = np.asarray(carcinoma).astype(bool)
     strata = 2 * carcinoma.astype(int) + y
-    idx_all = stratified_bootstrap(strata, N_BOOT, seed=0)
+    idx_all = stratified_bootstrap(strata, N_BOOT, seed=BOOT_SEED)
     y_c = y[carcinoma]
-    idx_c = stratified_bootstrap(y_c, N_BOOT, seed=0)
+    idx_c = stratified_bootstrap(y_c, N_BOOT, seed=BOOT_SEED)
     groups = {'all': (slice(None), y, idx_all), 'carcinoma': (carcinoma, y_c, idx_c)}
 
     def sub(a, key):
@@ -143,7 +148,7 @@ def summarise(scores: Dict[str, np.ndarray], y, carcinoma) -> dict:
             s = sub(sc, key)
             lo, hi = mean_auc_ci(s, yy, idx)
             models[name][key] = {'auc': float(mean_auc(s, yy)), 'ci95': [float(lo), float(hi)]}
-    gate_open = bool(models['odd_classical']['all']['ci95'][0] > 0.5)
+    gate_open = bool(models['odd_classical']['all']['ci95'][0] > GATE_THRESHOLD)
     comparisons = []
     for i, (a, b) in enumerate(COMPARISONS):
         gated = i >= N_UNGATED

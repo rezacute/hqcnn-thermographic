@@ -28,22 +28,23 @@ import io
 import json
 import os
 import sys
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
 import torch
+import torchvision
 from scipy.ndimage import binary_fill_holes
 from skimage.filters import threshold_otsu
 
 import side.main_test as main_test_module
 import side.measure as measure_module
 import side.prepare as prepare_module
-from bilateral.folds import repeated_folds
-from bilateral.readout import C_GRID
-from bilateral.train_circuit import EPOCH_GRID, LR
+from bilateral import circuit as circuit_module
+from bilateral.pooling import pool_exam
+from bilateral.train_circuit import EPOCH_GRID
 from bilateral.trunk import build_trunk
-from side import learned
+from side import learned, odd_circuit, odd_models
 from side.cohort import check_counts, read_cohort, read_sides
 from side.learned import run_learned, summarise
 from side.lock import LOCK_FILE, LOCK_TAG, log_event, verify_lock, write_lock
@@ -56,14 +57,16 @@ from side.radiometric import decode_flir_jpeg
 ROOT = os.path.dirname(os.path.abspath(__file__))
 XLSX = os.path.join(ROOT, 'dataset', 'breast-thermography', 'Diagnostics.xlsx')
 DATA_DIR = os.path.join(ROOT, 'dataset', 'breast-thermography')
-WEIGHTS = os.path.join(torch.hub.get_dir(), 'checkpoints', 'resnet18-f37072fd.pth')
-DEFAULT_OUT = os.path.join(ROOT, 'outputs', 'side_v1')
+NETWORK = torchvision.models.ResNet18_Weights.IMAGENET1K_V1   # what build_trunk(pretrained=True) loads
+WEIGHTS = os.path.join(torch.hub.get_dir(), 'checkpoints', os.path.basename(NETWORK.url))
+DEFAULT_OUT = os.path.join('outputs', 'side_v1')   # under ROOT; .gitignore covers its private files
 
 # Known counts of the cohort, used only to make shuffled sides for the rehearsal.
 N_CARCINOMA, N_CARCINOMA_LEFT = 35, 17
 N_BENIGN, N_BENIGN_LEFT = 82, 48
 N_REPEATS = 10
 N_PERM = 100_000
+RESULTS_FILE = 'results.json'
 
 
 # ---- inputs --------------------------------------------------------------------------------
@@ -96,7 +99,8 @@ def edge_women(women: Sequence[str], pictures: Sequence[str]) -> List[str]:
     for w, p in zip(women, pictures):
         temp = np.asarray(decode_flir_jpeg(p), dtype=np.float64)
         mask = binary_fill_holes(temp > threshold_otsu(temp))
-        cols = np.flatnonzero(mask[60:220].mean(axis=0) > 0.5)
+        rows = slice(*prepare_module.TORSO_ROWS)
+        cols = np.flatnonzero(mask[rows].mean(axis=0) > prepare_module.TORSO_FRACTION)
         if len(cols) and (cols[0] == 0 or cols[-1] == PICTURE_W - 1):
             out.append(w)
     return sorted(out)
@@ -134,35 +138,66 @@ def _default(fn, name):
 
 
 def _settings(n_repeats: int, epoch_grid: tuple, n_perm: int) -> dict:
+    """Every named constant that affects the results, read from where the code uses it.
+
+    Numbers written inside bilateral/ functions cannot be read here; the locked commit fixes them.
+    """
+    prep, meas = prepare_module, measure_module
     return {
         'n_perm': int(n_perm),
         'perm_seed': _default(permutation_p, 'seed'),
+        'perm_tie_tolerance': main_test_module._TOL,
+        'alpha': main_test_module.ALPHA,
+        'main_test_ci_percentiles': list(main_test_module.CI_PERCENTILES),
         'main_test_bootstrap_draws': _default(main_test_module._group, 'n_boot'),
         'main_test_bootstrap_seed': _default(stratified_bootstrap, 'seed'),
         'learned_bootstrap_draws': learned.N_BOOT,
-        'learned_bootstrap_seed': 0,
-        'cv_folds': 5,
+        'learned_bootstrap_seed': learned.BOOT_SEED,
+        'cv_folds': learned.CV_FOLDS,
         'cv_repeats': int(n_repeats),
-        'cv_seed': _default(repeated_folds, 'seed'),
+        'cv_seed': learned.CV_SEED,
+        'penalty_inner_folds': odd_models.PENALTY_INNER_FOLDS,
+        'epoch_inner_folds': odd_circuit.EPOCH_INNER_FOLDS,
         'epoch_grid': [int(e) for e in epoch_grid],
-        'learning_rate': LR,
-        'C_GRID': list(C_GRID),
+        'learning_rate': _default(odd_circuit.train_odd_circuit, 'lr'),
+        'C_GRID': list(odd_models.C_GRID),
+        'logistic_max_iter': odd_models.MAX_ITER,
+        'scale_guard': odd_models._TINY,
+        'readout_scale_floor': odd_models._SCALE_FLOOR,
         'model_seed_counts': dict(learned.MODELS),
+        'shared_only_seed': learned.SHARED_SEED,
         'comparisons': [list(c) for c in learned.COMPARISONS],
         'ungated_comparisons': learned.N_UNGATED,
+        'gate_threshold': learned.GATE_THRESHOLD,
         'equivalence_margin': learned.EQUIVALENCE,
+        'harmonics': {
+            'base_seed': odd_models.HARMONIC_SEED,
+            'drawn': odd_models.HARMONICS_DRAWN,
+            'available': odd_models.N_HARMONICS,
+            'max_order': odd_models.MAX_ORDER,
+        },
+        'circuit': {'layers': circuit_module.N_LAYERS, 'readouts': odd_circuit.N_READOUTS},
+        'network': {
+            'weights': str(NETWORK),
+            'weights_file': os.path.basename(WEIGHTS),
+            'pooled_cells': _default(pool_exam, 'top_k'),
+        },
         'preparation': {
-            'picture_width': prepare_module.PICTURE_W, 'size': prepare_module.SIZE,
-            'min_torso_columns': prepare_module.MIN_TORSO_COLUMNS,
-            'min_half_width': prepare_module.MIN_HALF_WIDTH,
-            'max_half_width': prepare_module.MAX_HALF_WIDTH,
-            'min_background_pixels': prepare_module.MIN_BACKGROUND_PIXELS,
-            'region_rows': list(prepare_module.REGION_ROWS),
-            'min_region_pixels': measure_module.MIN_REGION_PIXELS,
-            'row_split': measure_module.ROW_SPLIT,
-            'outer_cols': list(measure_module.OUTER_COLS),
-            'inner_cols': list(measure_module.INNER_COLS),
-            'width_rows': list(measure_module.WIDTH_ROWS),
+            'picture_width': prep.PICTURE_W, 'size': prep.SIZE,
+            'torso_rows': list(prep.TORSO_ROWS), 'torso_fraction': prep.TORSO_FRACTION,
+            'top_crop': prep.TOP_CROP, 'mask_level': prep.MASK_LEVEL,
+            'min_torso_columns': prep.MIN_TORSO_COLUMNS,
+            'min_half_width': prep.MIN_HALF_WIDTH,
+            'max_half_width': prep.MAX_HALF_WIDTH,
+            'min_background_pixels': prep.MIN_BACKGROUND_PIXELS,
+            'region_rows': list(prep.REGION_ROWS),
+        },
+        'measurement': {
+            'min_region_pixels': meas.MIN_REGION_PIXELS,
+            'region_top': meas.REGION_TOP, 'row_split': meas.ROW_SPLIT, 'region_bottom': meas.REGION_BOTTOM,
+            'outer_cols': list(meas.OUTER_COLS), 'inner_cols': list(meas.INNER_COLS),
+            'nuisance_area_rows': list(meas.AREA_ROWS), 'nuisance_width_rows': list(meas.WIDTH_ROWS),
+            'nominal_mid': meas.NOMINAL_MID,
         },
         'shared_only': 'class-weighted logistic regression with intercept',
     }
@@ -209,18 +244,54 @@ def _figure_bytes(hot: np.ndarray, y: np.ndarray, carcinoma: np.ndarray) -> byte
     return buf.getvalue()
 
 
+def _tables(main: dict, summary: dict) -> Dict[str, str]:
+    """File name -> CSV text of the three aggregate tables."""
+    main_rows = [(g, main[g]['n'], main[g]['auc'], main[g]['ci95'][0], main[g]['ci95'][1],
+                  main[g].get('p'), main[g].get('p_adjusted'), main[g].get('auc_adjusted'))
+                 for g in ('carcinoma', 'benign', 'all')]
+    model_rows = [(m, g, v[g]['auc'], v[g]['ci95'][0], v[g]['ci95'][1])
+                  for m, v in summary['models'].items() for g in ('all', 'carcinoma')]
+    comp_rows = []
+    for c in summary['comparisons']:
+        for g in ('all', 'carcinoma'):  # the verdict belongs to the all-women interval
+            comp_rows.append((c['a'], c['b'], g, c[g]['delta'], c[g]['ci95'][0], c[g]['ci95'][1],
+                              c['gated'], c['verdict'] if g == 'all' else None))
+    return {
+        'main_test.csv': _csv_text(('group', 'n', 'auc', 'ci_low', 'ci_high', 'p', 'p_adjusted',
+                                    'auc_adjusted'), main_rows),
+        'models.csv': _csv_text(('model', 'group', 'auc', 'ci_low', 'ci_high'), model_rows),
+        'comparisons.csv': _csv_text(('a', 'b', 'group', 'delta', 'ci_low', 'ci_high', 'gated',
+                                      'verdict'), comp_rows),
+    }
+
+
+def _write_scores(path: str, data: SideData, y: np.ndarray, scores: Dict[str, np.ndarray]) -> None:
+    buf = io.BytesIO()
+    np.savez(buf, women=np.array(data.women), y=y, carcinoma=np.asarray(data.carcinoma).astype(bool),
+             hot=np.asarray(data.hot, dtype=float), **{k: np.asarray(v) for k, v in scores.items()})
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'xb') as f:  # never overwrites earlier scores
+        f.write(buf.getvalue())
+
+
 def run_pipeline(data: SideData, y, out_dir: str, lock_info: Optional[dict], n_repeats: int = N_REPEATS,
                  epoch_grid: tuple = EPOCH_GRID, n_perm: int = N_PERM,
                  scores_dir: Optional[str] = None) -> dict:
-    """Compute everything, then write results.json first and the tables and figure after it.
+    """Compute everything, write results.json, then the private scores, and only then build the
+    tables and the figure, so an error in those cannot lose the results.
 
     Only aggregates go into `out_dir`. Per-woman scores go to `scores_dir` (ignored by git) when given.
     """
-    y = np.asarray(y).astype(int)
+    scores_path = None
+    if scores_dir is not None:
+        scores_path = os.path.join(scores_dir, os.path.basename(os.path.normpath(out_dir)) + '_scores.npz')
+        if os.path.lexists(scores_path):
+            raise FileExistsError(f'{scores_path} already exists; scores are never overwritten')
     carcinoma = np.asarray(data.carcinoma).astype(bool)
     hot = np.asarray(data.hot, dtype=float)
 
-    main = run_main_test(hot, data.nuisance, y, carcinoma, n_perm=n_perm)
+    main = run_main_test(hot, data.nuisance, y, carcinoma, n_perm=n_perm)  # refuses bad labels
+    y = np.asarray(y).ravel().astype(int)
     scores = run_learned(data, y, n_repeats, epoch_grid)
     summary = summarise(scores, y, carcinoma)
     results = {
@@ -235,39 +306,31 @@ def run_pipeline(data: SideData, y, out_dir: str, lock_info: Optional[dict], n_r
     }
     text = json.dumps(results, indent=2, sort_keys=True, allow_nan=False) + '\n'  # strict JSON
 
-    main_rows = [(g, main[g]['n'], main[g]['auc'], main[g]['ci95'][0], main[g]['ci95'][1],
-                  main[g].get('p'), main[g].get('p_adjusted'), main[g].get('auc_adjusted'))
-                 for g in ('carcinoma', 'benign', 'all')]
-    model_rows = [(m, g, v[g]['auc'], v[g]['ci95'][0], v[g]['ci95'][1])
-                  for m, v in summary['models'].items() for g in ('all', 'carcinoma')]
-    comp_rows = []
-    for c in summary['comparisons']:
-        for g in ('all', 'carcinoma'):  # the verdict belongs to the all-women interval
-            comp_rows.append((c['a'], c['b'], g, c[g]['delta'], c[g]['ci95'][0], c[g]['ci95'][1],
-                              c['gated'], c['verdict'] if g == 'all' else None))
-    tables = {
-        'main_test.csv': _csv_text(('group', 'n', 'auc', 'ci_low', 'ci_high', 'p', 'p_adjusted',
-                                    'auc_adjusted'), main_rows),
-        'models.csv': _csv_text(('model', 'group', 'auc', 'ci_low', 'ci_high'), model_rows),
-        'comparisons.csv': _csv_text(('a', 'b', 'group', 'delta', 'ci_low', 'ci_high', 'gated',
-                                      'verdict'), comp_rows),
-    }
-    figure = _figure_bytes(hot, y, carcinoma)
-
     os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, 'results.json'), 'x') as f:  # never overwrites an earlier result
+    with open(os.path.join(out_dir, RESULTS_FILE), 'x') as f:  # never overwrites an earlier result
         f.write(text)
-    for name, content in tables.items():
+    if scores_path is not None:
+        _write_scores(scores_path, data, y, scores)
+
+    for name, content in _tables(main, summary).items():
         with open(os.path.join(out_dir, name), 'x', newline='') as f:
             f.write(content)
+    figure = _figure_bytes(hot, y, carcinoma)
     with open(os.path.join(out_dir, 'side_difference.png'), 'xb') as f:
         f.write(figure)
-    if scores_dir is not None:
-        os.makedirs(scores_dir, exist_ok=True)
-        np.savez(os.path.join(scores_dir, os.path.basename(os.path.normpath(out_dir)) + '_scores.npz'),
-                 women=np.array(data.women), y=y, carcinoma=carcinoma, hot=hot,
-                 **{k: np.asarray(v) for k, v in scores.items()})
     return results
+
+
+def _results_written(run_dir: Optional[str]) -> bool:
+    """True when `run_dir` holds a complete results.json."""
+    if run_dir is None:
+        return False
+    try:
+        with open(os.path.join(run_dir, RESULTS_FILE)) as f:
+            json.load(f)
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 # ---- commands ------------------------------------------------------------------------------
@@ -336,6 +399,7 @@ def cmd_run(args) -> None:
     os.makedirs(args.out, exist_ok=True)
     log = os.path.join(args.out, 'run_log.jsonl')
     log_event(log, 'start', lock)
+    run_dir = None
     try:
         y = read_sides(XLSX, data.women, lock)
         run_dir = next_run_dir(args.out)
@@ -343,7 +407,9 @@ def cmd_run(args) -> None:
         res = run_pipeline(data, y, run_dir, info, scores_dir=os.path.join(args.out, 'private'))
         log_event(log, 'scored', lock, run=os.path.basename(run_dir))
     except BaseException as e:
-        log_event(log, 'crash', lock, error_type=type(e).__name__)
+        log_event(log, 'crash', lock, error_type=type(e).__name__,
+                  run=None if run_dir is None else os.path.basename(run_dir),
+                  results_written=_results_written(run_dir))
         raise
     print(f'results written to {run_dir}')
     print(res['main_test']['claim'])
@@ -353,17 +419,37 @@ COMMANDS = {'prepare': cmd_prepare, 'qc': cmd_qc, 'acceptance': cmd_acceptance,
             'check-labels': cmd_check_labels, 'rehearse': cmd_rehearse, 'lock': cmd_lock, 'run': cmd_run}
 
 
+def _resolve_out(out: str) -> str:
+    """Real path of `out`. Inside the repository only outputs/side_v1 is allowed, because only
+    there does git ignore the pictures and the files with IDs."""
+    root = os.path.realpath(ROOT)
+    real = os.path.realpath(os.path.join(root, out))  # an absolute `out` replaces root
+    if real == os.path.join(root, DEFAULT_OUT):
+        return real
+    folder = real
+    while True:  # samefile also catches another spelling of the same folder
+        if folder == root or (os.path.exists(folder) and os.path.exists(root) and os.path.samefile(folder, root)):
+            raise ValueError(f'--out must be {DEFAULT_OUT} or a folder outside the repository')
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return real
+        folder = parent
+
+
 def main(argv: Optional[Sequence[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='command', required=True)
     for name in COMMANDS:
         p = sub.add_parser(name)
-        p.add_argument('--out', default=DEFAULT_OUT, help='output folder (relative paths start at the repository root)')
+        p.add_argument('--out', default=DEFAULT_OUT, help='output folder: outputs/side_v1 (default) or a folder outside the repository; '
+                            'relative paths start at the repository root')
         if name == 'rehearse':
             p.add_argument('--seed', type=int, default=0)
     args = ap.parse_args(argv)
-    if not os.path.isabs(args.out):
-        args.out = os.path.join(ROOT, args.out)
+    try:
+        args.out = _resolve_out(args.out)
+    except ValueError as e:
+        ap.error(str(e))
     COMMANDS[args.command](args)
 
 

@@ -31,7 +31,9 @@ def test_end_to_end_shapes_and_gate():
     out = summarise(s, y, d.carcinoma)
     assert out['gate_open'] is True and len(out['comparisons']) == 7 and set(out['models']['region_linear']) == {'all', 'carcinoma'}
     d0, y0 = planted_side_data(effect=0.0); s0 = run_learned(d0, y0, n_repeats=1, epoch_grid=(2, 4))
-    assert summarise(s0, y0, d0.carcinoma)['gate_open'] is False
+    out0 = summarise(s0, y0, d0.carcinoma); assert out0['gate_open'] is False
+    closed = 'not interpretable: the task was not learnable'
+    assert [c['verdict'] == closed for c in out0['comparisons']] == [False] * 2 + [True] * 5
 
 
 def test_summary_is_plain_json_and_reports_intervals_only():

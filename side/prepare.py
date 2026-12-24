@@ -19,6 +19,10 @@ MAX_HALF_WIDTH = 140
 MIN_BACKGROUND_PIXELS = 50
 REGION_ROWS = (70, 180)
 PER_SHEET = 12
+TORSO_ROWS = (60, 220)
+TORSO_FRACTION = 0.5
+TOP_CROP = 10
+MASK_LEVEL = 0.5   # resized mask values above this count as torso
 
 
 @dataclass
@@ -46,7 +50,7 @@ def _background(temp: np.ndarray, mask: np.ndarray, mid_x: float) -> Tuple[float
 def prepare(woman: str, temp: np.ndarray) -> Prepared:
     temp = np.asarray(temp, dtype=np.float64)
     mask = binary_fill_holes(temp > threshold_otsu(temp))
-    torso_cols = np.flatnonzero(mask[60:220].mean(axis=0) > 0.5)
+    torso_cols = np.flatnonzero(mask[TORSO_ROWS[0]:TORSO_ROWS[1]].mean(axis=0) > TORSO_FRACTION)
     if len(torso_cols) < MIN_TORSO_COLUMNS:
         raise ValueError(f'{woman}: too few torso columns ({len(torso_cols)} < '
                          f'{MIN_TORSO_COLUMNS}); the torso is cut off or missing')
@@ -57,10 +61,10 @@ def prepare(woman: str, temp: np.ndarray) -> Prepared:
                          f'(half-width {h} < {MIN_HALF_WIDTH}); one breast is cut off')
     lo, hi = int(round(mid_x - h)), int(round(mid_x + h))
     lo, hi = max(lo, 0), min(hi, PICTURE_W)
-    crop_t = temp[10:, lo:hi]
-    crop_m = mask[10:, lo:hi].astype(np.float64)
+    crop_t = temp[TOP_CROP:, lo:hi]
+    crop_m = mask[TOP_CROP:, lo:hi].astype(np.float64)
     out_t = resize(crop_t, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False)
-    out_m = resize(crop_m, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False) > 0.5
+    out_m = resize(crop_m, (SIZE, SIZE), order=1, mode='edge', anti_aliasing=False) > MASK_LEVEL
     return Prepared(woman=woman, temp=out_t.astype(np.float32), mask=out_m,
                     mid_x=float(mid_x), background=_background(temp, mask, mid_x))
 

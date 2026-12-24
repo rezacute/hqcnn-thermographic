@@ -16,6 +16,9 @@ from side.prepare import HALF, Prepared, breast_region
 
 MIN_REGION_PIXELS = 50
 ROW_SPLIT = 125
+REGION_TOP, REGION_BOTTOM = 70, 180   # rows of the four regions
+AREA_ROWS = (70, 180)                  # rows of the nuisance area
+NOMINAL_MID = 160.0                    # picture centre column used for the midline offset
 OUTER_COLS = (10, 61)
 INNER_COLS = (61, 112)
 WIDTH_ROWS = (80, 100, 120, 140, 160)
@@ -51,8 +54,8 @@ def regional_temperatures(p: Prepared) -> Tuple[np.ndarray, np.ndarray]:
     region = breast_region(p)
     tissue = float(p.temp[p.mask].astype(np.float64).mean())
     out_l, out_r = [], []
-    boxes = [((70, ROW_SPLIT), OUTER_COLS), ((70, ROW_SPLIT), INNER_COLS),
-             ((ROW_SPLIT, 180), OUTER_COLS), ((ROW_SPLIT, 180), INNER_COLS)]
+    boxes = [((REGION_TOP, ROW_SPLIT), OUTER_COLS), ((REGION_TOP, ROW_SPLIT), INNER_COLS),
+             ((ROW_SPLIT, REGION_BOTTOM), OUTER_COLS), ((ROW_SPLIT, REGION_BOTTOM), INNER_COLS)]
     for name, ((r0, r1), (c0, c1)) in zip(REGION_NAMES, boxes):
         sel = np.zeros_like(region)
         sel[r0:r1, c0:c1] = region[r0:r1, c0:c1]
@@ -67,10 +70,10 @@ def regional_temperatures(p: Prepared) -> Tuple[np.ndarray, np.ndarray]:
 
 def side_nuisance(p: Prepared) -> np.ndarray:
     left, right = _halves(p.mask.astype(np.float64))
-    area = left[70:180].sum() - right[70:180].sum()
+    area = left[AREA_ROWS[0]:AREA_ROWS[1]].sum() - right[AREA_ROWS[0]:AREA_ROWS[1]].sum()
     widths = [left[r].sum() - right[r].sum() for r in WIDTH_ROWS]
     # picture-right background is the patient's left side
-    return np.array([area, *widths, 160.0 - p.mid_x, p.background[1] - p.background[0]])
+    return np.array([area, *widths, NOMINAL_MID - p.mid_x, p.background[1] - p.background[0]])
 
 
 def network_difference(items: List[Prepared], trunk) -> np.ndarray:

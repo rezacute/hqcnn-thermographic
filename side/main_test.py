@@ -13,6 +13,8 @@ from scipy.stats import rankdata
 from bilateral.evaluate import auc_runs
 
 _TOL = 1e-12
+ALPHA = 0.05
+CI_PERCENTILES = (2.5, 97.5)
 _BATCH = 10_000
 
 
@@ -85,12 +87,12 @@ def adjust(score: np.ndarray, nuisance: np.ndarray) -> np.ndarray:
 
 
 def claim(auc: float, p: float, p_adjusted: float) -> str:
-    if p >= 0.05 or auc == 0.5:
+    if p >= ALPHA or auc == 0.5:
         return 'No detectable difference at this sample size.'
     if auc < 0.5:
         return ('Temperature differs by side, but either cancer is on the cooler side '
                 'or the label sides are reversed; unresolved.')
-    if p_adjusted >= 0.05:
+    if p_adjusted >= ALPHA:
         return 'The breast with cancer tends to be the warmer one, which may reflect breast size or position.'
     return 'The breast with cancer tends to be the warmer one.'
 
@@ -99,7 +101,7 @@ def _group(score: np.ndarray, y: np.ndarray, n_boot: int = 2000) -> Dict:
     auc = float(auc_runs(score, y))
     idx = stratified_bootstrap(y, n_boot=n_boot)
     boot = auc_runs(score[idx], y[idx])
-    lo, hi = np.percentile(boot, [2.5, 97.5])
+    lo, hi = np.percentile(boot, CI_PERCENTILES)
     return {'n': int(len(y)), 'auc': auc, 'ci95': [float(lo), float(hi)]}
 
 
@@ -130,7 +132,7 @@ def run_main_test(hot, nuisance, y, carcinoma, n_perm: int = 100_000) -> Dict:
     cancer['p_adjusted'] = permutation_p(adjusted[ca], y[ca], n_perm=n_perm)
 
     benign = _group(hot[~ca], y[~ca])
-    passed = cancer['p'] < 0.05 and cancer['auc'] > 0.5
+    passed = cancer['p'] < ALPHA and cancer['auc'] > 0.5
     benign['p'] = permutation_p(hot[~ca], y[~ca], n_perm=n_perm) if passed else None
 
     return {

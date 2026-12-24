@@ -49,3 +49,8 @@ def test_bad_inputs_are_refused_and_objects_pickle():
     r = fit_odd_readout(X, y, y); r2 = pickle.loads(pickle.dumps(r))
     assert np.array_equal(r.decision(X), r2.decision(X))
     s = fit_scaler(*_lr()); assert np.array_equal(pickle.loads(pickle.dumps(s)).d_rms, s.d_rms)
+
+@pytest.mark.parametrize('n_x, n_y, n_strata', [(59, 60, 60), (60, 59, 60), (60, 60, 59), (60, 60, 61)])
+def test_inputs_of_different_length_are_refused(n_x, n_y, n_strata):
+    X, _ = _lr(61); y = np.arange(61) % 2
+    with pytest.raises(ValueError, match='differ in length'): fit_odd_readout(X[:n_x], y[:n_y], y[:n_strata])

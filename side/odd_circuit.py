@@ -19,6 +19,7 @@ from bilateral.folds import inner_folds
 from bilateral.train_circuit import EPOCH_GRID, LR
 
 N_READOUTS = 4
+EPOCH_INNER_FOLDS = 3   # inner folds that choose the epoch count
 
 _PAULI = {
     'Z': torch.tensor([[1, 0], [0, -1]], dtype=torch.complex128),
@@ -93,7 +94,7 @@ def train_odd_circuit(aL: torch.Tensor, aR: torch.Tensor, y, strata, seed: int, 
     yt = torch.as_tensor(np.asarray(y), dtype=aL.dtype)
     grid = tuple(sorted(epoch_grid))
     losses: Dict[int, List[float]] = {e: [] for e in grid}
-    for tr, va in inner_folds(np.asarray(strata), 3, seed):
+    for tr, va in inner_folds(np.asarray(strata), EPOCH_INNER_FOLDS, seed):
         va_t = torch.as_tensor(va, dtype=torch.long)
 
         def record(epoch, circuit, head, va_t=va_t):
