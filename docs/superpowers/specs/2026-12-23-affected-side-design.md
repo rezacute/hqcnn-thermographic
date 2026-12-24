@@ -104,7 +104,7 @@ Two checks are always printed beside the claim:
    - If the interval is not wholly above 0.5, the wording is "not explained by the shared conditions we could measure", never "cannot be explained".
    - If it is wholly above 0.5, that phrase is not used, and the claim is followed by "shared conditions also predict the side in this cohort".
 
-**Learned models.** An interval wholly above 0.5 for a learned model is descriptive only. On pure noise (1,000 invented cohorts) it lies wholly above 0.5 in about 16% for the trained circuit, 10% for the circuit without coupling and 3% for `odd_classical`. Only `odd_classical`, through the gate below, decides whether the task was learnable. About 10 to 17% of the intervals on pure noise fall wholly below 0.5. That is a known artefact of cross-validation and is reported as such, not as a finding.
+**Learned models.** An interval wholly above 0.5 for a learned model is descriptive only. On pure noise it lies wholly above 0.5 in about 16% of cohorts for the trained circuit and 10% for the circuit without coupling (98 invented cohorts), and in 3% for `odd_classical` (1,000 invented cohorts). Only `odd_classical`, through the gate below, decides whether the task was learnable. About 10 to 17% of the intervals on pure noise fall wholly below 0.5. That is a known artefact of cross-validation and is reported as such, not as a finding.
 
 ## Pipeline
 
@@ -251,7 +251,7 @@ Working title: *What does the quantum layer contribute? A confound-audited compo
 These came from the review of the finished code and from simulations on invented data. No side label was compared with a picture.
 
 1. The plain claim needs the adjusted test to pass in the same direction (adjusted p below 0.05 and adjusted AUC above 0.5).
-2. For `shared_only`, only an interval wholly above 0.5 counts as evidence. For the learned models such an interval is descriptive only, because it appears on pure noise in about 16% of cohorts for the trained circuit, 10% without coupling and 3% for `odd_classical`; only `odd_classical`, through the gate, decides whether the task was learnable. About 10 to 17% of intervals fall wholly below 0.5 on pure noise.
+2. For `shared_only`, only an interval wholly above 0.5 counts as evidence. For the learned models such an interval is descriptive only, because it appears on pure noise in about 16% of cohorts for the trained circuit and 10% without coupling (98 cohorts), and 3% for `odd_classical` (1,000 cohorts); only `odd_classical`, through the gate, decides whether the task was learnable. About 10 to 17% of intervals fall wholly below 0.5 on pure noise.
 3. `region_linear` against `hot_side` and against `diff_full` is reported as 'interval only', without a verdict.
 4. The word "different", which the code uses when an interval excludes zero, is now defined and is descriptive only. The simulated reliability of the gated verdicts is stated.
 5. The list of what was seen before the lock includes the preparation listing and the acceptance and rehearsal outputs on real pictures, with the spread by lesion type.
