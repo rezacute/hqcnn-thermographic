@@ -66,6 +66,14 @@ outputs/path_b_qml/*
 outputs/bilateral_v2/*
 !outputs/bilateral_v2/*.json
 !outputs/bilateral_v2/*.csv
+!outputs/side_v1/
+outputs/side_v1/*
+!outputs/side_v1/run_log.jsonl
+!outputs/side_v1/run_*/
+outputs/side_v1/run_*/*
+!outputs/side_v1/run_*/*.json
+!outputs/side_v1/run_*/*.csv
+!outputs/side_v1/run_*/side_difference.png
 logs/
 wandb/
 
