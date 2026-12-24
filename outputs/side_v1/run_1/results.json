@@ -1,0 +1,559 @@
+{
+  "comparisons": [
+    {
+      "a": "region_linear",
+      "all": {
+        "ci95": [
+          -0.05964866863905321,
+          0.03964644970414205
+        ],
+        "delta": -0.007899408284023579
+      },
+      "b": "hot_side",
+      "carcinoma": {
+        "ci95": [
+          -0.047720588235294056,
+          0.06733660130718944
+        ],
+        "delta": 0.009150326797385477
+      },
+      "gated": false,
+      "verdict": "interval only"
+    },
+    {
+      "a": "region_linear",
+      "all": {
+        "ci95": [
+          -0.005964497041420196,
+          0.19965828402366853
+        ],
+        "delta": 0.09609467455621312
+      },
+      "b": "diff_full",
+      "carcinoma": {
+        "ci95": [
+          -0.053006535947712236,
+          0.23793300653594762
+        ],
+        "delta": 0.0941176470588233
+      },
+      "gated": false,
+      "verdict": "interval only"
+    },
+    {
+      "a": "odd_circuit_trained",
+      "all": {
+        "ci95": [
+          -0.22321548323471396,
+          -0.09017504930966457
+        ],
+        "delta": -0.15624260355029584
+      },
+      "b": "odd_classical",
+      "carcinoma": {
+        "ci95": [
+          -0.22549291938997787,
+          -0.04825708061002209
+        ],
+        "delta": -0.1352941176470589
+      },
+      "gated": true,
+      "verdict": "different"
+    },
+    {
+      "a": "odd_circuit_trained",
+      "all": {
+        "ci95": [
+          -0.02423298816568041,
+          0.0644903846153846
+        ],
+        "delta": 0.019674556213017835
+      },
+      "b": "odd_fourier_full",
+      "carcinoma": {
+        "ci95": [
+          -0.06405501089324607,
+          0.13279411764705895
+        ],
+        "delta": 0.028104575163398704
+      },
+      "gated": true,
+      "verdict": "no difference detected"
+    },
+    {
+      "a": "odd_circuit_trained",
+      "all": {
+        "ci95": [
+          -0.07173939842209082,
+          -0.01606434911242613
+        ],
+        "delta": -0.04290927021696245
+      },
+      "b": "odd_circuit_noent",
+      "carcinoma": {
+        "ci95": [
+          -0.08170751633986922,
+          -0.0041367102396513405
+        ],
+        "delta": -0.04379084967320268
+      },
+      "gated": true,
+      "verdict": "different"
+    },
+    {
+      "a": "odd_circuit_trained",
+      "all": {
+        "ci95": [
+          -0.047581558185404584,
+          0.023851183431952604
+        ],
+        "delta": -0.011875739644970351
+      },
+      "b": "odd_circuit_frozen",
+      "carcinoma": {
+        "ci95": [
+          -0.02840958605664469,
+          0.05150435729847524
+        ],
+        "delta": 0.014183006535947729
+      },
+      "gated": true,
+      "verdict": "equivalent"
+    },
+    {
+      "a": "odd_circuit_frozen",
+      "all": {
+        "ci95": [
+          -0.017667899408284067,
+          0.09150103550295856
+        ],
+        "delta": 0.03826627218934908
+      },
+      "b": "odd_fourier",
+      "carcinoma": {
+        "ci95": [
+          0.006205882352941375,
+          0.18622385620915027
+        ],
+        "delta": 0.09947712418300647
+      },
+      "gated": true,
+      "verdict": "no difference detected"
+    }
+  ],
+  "gate_open": true,
+  "lock": {
+    "commit": "464f78dac498a8519b488d2232280aecb3bd1c4b",
+    "label_file_sha256": "89d3f5c5e6354d531e5379a35004bf60eb754d767179fc766ceecab8f79d533d",
+    "lock_sha256": "6981cdf6d264937d92fd5d3cb505adf2c0423e0691ea5ce30ea9b5f43463842d"
+  },
+  "main_test": {
+    "all": {
+      "auc": 0.7292899408284024,
+      "ci95": [
+        0.6325369822485207,
+        0.8177810650887573
+      ],
+      "n": 117
+    },
+    "benign": {
+      "auc": 0.6672794117647058,
+      "ci95": [
+        0.5422640931372549,
+        0.7800551470588234
+      ],
+      "n": 82,
+      "p": 0.00948990510094899
+    },
+    "carcinoma": {
+      "auc": 0.8660130718954249,
+      "auc_adjusted": 0.7745098039215687,
+      "ci95": [
+        0.7254901960784313,
+        0.9738562091503268
+      ],
+      "n": 35,
+      "p": 3.999960000399996e-05,
+      "p_adjusted": 0.004519954800451995
+    },
+    "claim": "The breast with cancer tends to be the warmer one."
+  },
+  "models": {
+    "diff_full": {
+      "all": {
+        "auc": 0.6252958579881657,
+        "ci95": [
+          0.528957100591716,
+          0.7133735207100593
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.781045751633987,
+        "ci95": [
+          0.6307107843137255,
+          0.9016339869281046
+        ]
+      }
+    },
+    "hot_side": {
+      "all": {
+        "auc": 0.7292899408284024,
+        "ci95": [
+          0.6404955621301776,
+          0.8156878698224852
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.8660130718954249,
+        "ci95": [
+          0.7254901960784313,
+          0.9738562091503268
+        ]
+      }
+    },
+    "odd_circuit_frozen": {
+      "all": {
+        "auc": 0.5728816568047337,
+        "ci95": [
+          0.49874230769230776,
+          0.64348949704142
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.7384313725490196,
+        "ci95": [
+          0.6305179738562093,
+          0.8379150326797382
+        ]
+      }
+    },
+    "odd_circuit_noent": {
+      "all": {
+        "auc": 0.6039151873767258,
+        "ci95": [
+          0.5233688362919131,
+          0.67851208086785
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.79640522875817,
+        "ci95": [
+          0.681696623093682,
+          0.8965141612200435
+        ]
+      }
+    },
+    "odd_circuit_trained": {
+      "all": {
+        "auc": 0.5610059171597633,
+        "ci95": [
+          0.4803350591715976,
+          0.6369790433925049
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.7526143790849673,
+        "ci95": [
+          0.6334014161220044,
+          0.858063725490196
+        ]
+      }
+    },
+    "odd_classical": {
+      "all": {
+        "auc": 0.7172485207100592,
+        "ci95": [
+          0.6298491124260356,
+          0.7988831360946744
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.8879084967320262,
+        "ci95": [
+          0.7702614379084968,
+          0.9709150326797384
+        ]
+      }
+    },
+    "odd_fourier": {
+      "all": {
+        "auc": 0.5346153846153846,
+        "ci95": [
+          0.47351804733727815,
+          0.5920315088757395
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.6389542483660131,
+        "ci95": [
+          0.5457401960784313,
+          0.7210555555555553
+        ]
+      }
+    },
+    "odd_fourier_full": {
+      "all": {
+        "auc": 0.5413313609467455,
+        "ci95": [
+          0.44539349112426035,
+          0.6312463017751478
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.7245098039215686,
+        "ci95": [
+          0.5754738562091503,
+          0.8500245098039214
+        ]
+      }
+    },
+    "region_linear": {
+      "all": {
+        "auc": 0.7213905325443788,
+        "ci95": [
+          0.6374252958579882,
+          0.8008076923076922
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.8751633986928103,
+        "ci95": [
+          0.745735294117647,
+          0.9699346405228759
+        ]
+      }
+    },
+    "shared_only": {
+      "all": {
+        "auc": 0.5243491124260355,
+        "ci95": [
+          0.4366235207100592,
+          0.6143261834319527
+        ]
+      },
+      "carcinoma": {
+        "auc": 0.5091503267973856,
+        "ci95": [
+          0.3633823529411764,
+          0.6562173202614379
+        ]
+      }
+    }
+  },
+  "natural_offset": {
+    "mean": 0.019637141290854164,
+    "sd": 0.5455857627009792
+  },
+  "rehearsal": false,
+  "settings": {
+    "C_GRID": [
+      0.001,
+      0.01,
+      0.1,
+      1.0,
+      10.0,
+      100.0,
+      1000.0
+    ],
+    "alpha": 0.05,
+    "circuit": {
+      "layers": 2,
+      "readouts": 4
+    },
+    "comparisons": [
+      [
+        "region_linear",
+        "hot_side"
+      ],
+      [
+        "region_linear",
+        "diff_full"
+      ],
+      [
+        "odd_circuit_trained",
+        "odd_classical"
+      ],
+      [
+        "odd_circuit_trained",
+        "odd_fourier_full"
+      ],
+      [
+        "odd_circuit_trained",
+        "odd_circuit_noent"
+      ],
+      [
+        "odd_circuit_trained",
+        "odd_circuit_frozen"
+      ],
+      [
+        "odd_circuit_frozen",
+        "odd_fourier"
+      ]
+    ],
+    "cv_folds": 5,
+    "cv_repeats": 10,
+    "cv_seed": 2026,
+    "epoch_grid": [
+      50,
+      100,
+      200
+    ],
+    "epoch_inner_folds": 3,
+    "equivalence_margin": 0.05,
+    "gate_threshold": 0.5,
+    "harmonics": {
+      "available": 36,
+      "base_seed": 1000,
+      "drawn": 4,
+      "max_order": 4
+    },
+    "learned_bootstrap_draws": 2000,
+    "learned_bootstrap_seed": 0,
+    "learning_rate": 0.05,
+    "logistic_max_iter": 5000,
+    "main_test_bootstrap_draws": 2000,
+    "main_test_bootstrap_seed": 0,
+    "main_test_ci_percentiles": [
+      2.5,
+      97.5
+    ],
+    "measurement": {
+      "inner_cols": [
+        61,
+        112
+      ],
+      "min_region_pixels": 50,
+      "nominal_mid": 160.0,
+      "nuisance_area_rows": [
+        70,
+        180
+      ],
+      "nuisance_width_rows": [
+        80,
+        100,
+        120,
+        140,
+        160
+      ],
+      "outer_cols": [
+        10,
+        61
+      ],
+      "region_bottom": 180,
+      "region_top": 70,
+      "row_split": 125
+    },
+    "model_seed_counts": {
+      "diff_full": 1,
+      "odd_circuit_frozen": 5,
+      "odd_circuit_noent": 3,
+      "odd_circuit_trained": 3,
+      "odd_classical": 1,
+      "odd_fourier": 5,
+      "odd_fourier_full": 1,
+      "region_linear": 1
+    },
+    "n_perm": 100000,
+    "network": {
+      "pooled_cells": 3,
+      "weights": "ResNet18_Weights.IMAGENET1K_V1",
+      "weights_file": "resnet18-f37072fd.pth"
+    },
+    "orientation": "left means the patient's left breast, which is in the right half of the picture; y = 1 means the left breast is affected; hot_side score = patient's left minus right, degC",
+    "outline": {
+      "body_seed_erode": 3,
+      "cool_margin": 0.25,
+      "edge_sigma": 1.2,
+      "edge_window": 3,
+      "final_opening": 2,
+      "final_pad": 4,
+      "flat_gradient": 0.05,
+      "flat_sigma": 3,
+      "join_reach": 5,
+      "join_rise": 0.3,
+      "local_sigma": 20,
+      "local_tolerance": 1.1,
+      "local_weight": 0.02,
+      "max_filled_gap": 150,
+      "min_border_wall": 300,
+      "min_flat_wall": 50,
+      "plane_min_pixels": 50,
+      "plane_ridge": [
+        0.02,
+        0.05
+      ],
+      "plane_rounds": 8,
+      "plane_tolerance": [
+        1.0,
+        0.85,
+        0.5
+      ],
+      "plateau_bin": 0.25,
+      "plateau_share": 0.25,
+      "pocket_border": [
+        3,
+        1
+      ],
+      "pocket_edge_gradient": 0.6,
+      "pocket_edge_percentile": 15,
+      "pocket_edge_window": 5,
+      "pocket_min_pixels": 150,
+      "pocket_rise": 1.0,
+      "smooth_sigma": 1.0,
+      "soft_edge": 0.28,
+      "soft_rim": 12,
+      "soft_rim_gradient": 0.15,
+      "soft_rim_pixels": 20,
+      "unclear_edge": 0.45,
+      "unclear_ratio": 0.65,
+      "wall_erode": [
+        2,
+        1
+      ],
+      "wall_opening": 2,
+      "wall_rise": 0.35,
+      "wall_seed_erode": 1,
+      "wall_smooth_sigma": 1.5,
+      "warm_min_pixels": 40,
+      "warm_opening": 1,
+      "warm_rise": 0.5
+    },
+    "penalty_inner_folds": 5,
+    "perm_seed": 0,
+    "perm_tie_tolerance": 1e-12,
+    "preparation": {
+      "mask_level": 0.5,
+      "max_half_width": 140,
+      "min_background_pixels": 50,
+      "min_half_width": 80,
+      "min_torso_columns": 100,
+      "picture_width": 320,
+      "region_rows": [
+        70,
+        180
+      ],
+      "size": 224,
+      "top_crop": 10,
+      "torso_fraction": 0.5,
+      "torso_rows": [
+        60,
+        220
+      ],
+      "wall_margin": 0.3,
+      "warm_margin": 2.0
+    },
+    "readout_scale_floor": 1e-12,
+    "scale_guard": 1e-08,
+    "shared_only": "class-weighted logistic regression with intercept",
+    "shared_only_seed": 0,
+    "ungated_comparisons": 2
+  },
+  "shared_conditions": {
+    "auc": 0.5243491124260355,
+    "ci95": [
+      0.4366235207100592,
+      0.6143261834319527
+    ],
+    "sentence": "not explained by the shared conditions we could measure"
+  }
+}
