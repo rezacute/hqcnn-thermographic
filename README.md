@@ -1,5 +1,9 @@
 # HQ-CNN: Hybrid Quantum-Classical CNN for Breast Thermography Classification
 
+> **Notice (25 December 2026): the results below are under review and should not be cited.**
+> The class labels used for them may not match the original DMR-IR archive, and diagnosis results on that
+> dataset cannot be separated from recording conditions. A corrected paper is in preparation.
+
 > **Comparative Analysis of Quantum-Inspired, Parameterized Quantum Circuit, and Classical Approaches for Breast Thermography Classification Using CUDA Quantum**
 >
 > Riza Alaudin Syah, Haza Nuzly Bin Abdul Hamed — *Universiti Teknologi Malaysia*
