@@ -62,6 +62,10 @@ outputs/*
 !outputs/path_b_qml/
 outputs/path_b_qml/*
 !outputs/path_b_qml/*.json
+!outputs/bilateral_v2/
+outputs/bilateral_v2/*
+!outputs/bilateral_v2/*.json
+!outputs/bilateral_v2/*.csv
 logs/
 wandb/
 
