@@ -76,3 +76,11 @@ htmlcov/
 
 # Jupyter
 *.ipynb_checkpoints/
+
+# Withdrawn: per-patient codes and patient pictures stay local
+outputs/path_b_qml/path_b_complete_results.json
+outputs/path_b_qml/reproducibility_manifest.json
+paper/data/paper_metrics_summary.json
+outputs/bilateral_v2/results.json
+paper/figures/fig4_clinical_asymmetry_and_observables.png
+paper/figures/fig4_clinical_asymmetry_and_observables.pdf
